@@ -832,6 +832,7 @@ export default function ChatSessionsPage() {
                             </div>
                           ) : selectedSession ? (
                             <Tabs defaultValue="details" className="w-full">
+                              <SessionToolSummary usage={selectedSession.toolUsage} />
                               <TabsList>
                                 <TabsTrigger value="details">{t("dialogDetails")}</TabsTrigger>
                                 <TabsTrigger value="summary">{t("sessionSummaryTab")}</TabsTrigger>
@@ -989,7 +990,6 @@ export default function ChatSessionsPage() {
                                         {t("noSessionSummary")}
                                       </div>
                                     )}
-                                    <SessionToolSummary usage={selectedSession.toolUsage} />
                                     {selectedSession.datasets &&
                                       selectedSession.datasets.length > 0 && (
                                         <div>
