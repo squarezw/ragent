@@ -324,6 +324,7 @@ export default function AppDetailPage({ params }: { params: Promise<{ id: string
   const canReview = checkSuperAdmin(user) || checkTenantAdmin(user);
   // 绑工具/改配置 = owner 或超管（与后端 require_app_owner_or_super 同规矩）
   const canEditThisApp = canEditApp(appInfo, user, checkSuperAdmin(user));
+  const canEditToolConfig = canEditThisApp && (checkSuperAdmin(user) || checkTenantAdmin(user));
   // 审核人不能审自己提交的对象（超管除外，后端违者 403）
   const selfReview = isSelfReview(user?.id, appInfo.user_id, checkSuperAdmin(user));
   // 状态徽标并入基本信息首行；动作/提示另起一行，且只在真有内容时渲染
@@ -710,16 +711,18 @@ export default function AppDetailPage({ params }: { params: Promise<{ id: string
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-2">
+                              {canEditToolConfig && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  title={t("editToolConfig")}
+                                  onClick={() => setEditingTool(tool)}
+                                >
+                                  <Braces className="h-4 w-4" />
+                                </Button>
+                              )}
                               {canEditThisApp && (
                                 <>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    title={t("editToolConfig")}
-                                    onClick={() => setEditingTool(tool)}
-                                  >
-                                    <Braces className="h-4 w-4" />
-                                  </Button>
                                   <Button
                                     variant="ghost"
                                     size="sm"
@@ -810,7 +813,7 @@ export default function AppDetailPage({ params }: { params: Promise<{ id: string
       </AlertDialog>
 
       {/* 编辑工具自定义配置对话框 */}
-      {editingTool && (
+      {canEditToolConfig && editingTool && (
         <EditToolConfigDialog
           tool={editingTool}
           onClose={() => setEditingTool(null)}
