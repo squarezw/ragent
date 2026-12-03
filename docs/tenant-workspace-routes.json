@@ -12,6 +12,7 @@
     "/api/chat/feedback",
     "/api/chat/preview-artifact",
     "/api/chat/preview-dxf",
+    "/api/chat/preview-model",
     "/api/chat/qa",
     "/api/chat/session/history",
     "/api/chat/sessions",

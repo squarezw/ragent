@@ -4,6 +4,7 @@ import { workspaceUrl } from "@/lib/workspaceBrowser";
 
 import { attachmentPreviewUrl } from "@/lib/sessionAttachments";
 import { downloadPreviewMedia } from "@/lib/downloadPreviewMedia";
+import dynamic from "next/dynamic";
 import DxfPreview from "./DxfPreview";
 import { Download, ExternalLink, LoaderCircle, X } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -12,6 +13,8 @@ import * as Dialog from "@radix-ui/react-dialog";
 import styles from "./ResourcePreviewPanel.module.css";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+
+const ModelPreview = dynamic(() => import("./ModelPreview"), { ssr: false });
 
 interface ResourcePreviewPanelProps {
   resource: PreviewResource;
@@ -80,7 +83,7 @@ export default function ResourcePreviewPanel({ resource, onClose }: ResourcePrev
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
 
-  const title = resource.kind === "audio" ? t("audioPreview") : resource.kind === "video" ? t("videoPreview") : resource.kind === "dxf" ? t("dxfPreview") : resource.kind === "image" ? t("imagePreview") : t("webPreview");
+  const title = resource.kind === "model" ? t("modelPreview") : resource.kind === "audio" ? t("audioPreview") : resource.kind === "video" ? t("videoPreview") : resource.kind === "dxf" ? t("dxfPreview") : resource.kind === "image" ? t("imagePreview") : t("webPreview");
   const embedUrl = workspaceUrl(resource.kind === "audio" || resource.kind === "video" ? attachmentPreviewUrl(resource.url) : getEmbedUrl(resource));
 
   return (
@@ -138,16 +141,16 @@ export default function ResourcePreviewPanel({ resource, onClose }: ResourcePrev
               </TooltipTrigger>
               <TooltipContent>{t("openInNewTab")}</TooltipContent>
             </Tooltip>
-            {resource.kind === "dxf" && (
+            {(resource.kind === "dxf" || resource.kind === "model") && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button aria-label={t("downloadOriginalDrawing")} asChild size="icon" type="button" variant="ghost">
+                  <Button aria-label={t(resource.kind === "model" ? "downloadModel" : "downloadOriginalDrawing")} asChild size="icon" type="button" variant="ghost">
                     <a download href={workspaceUrl(resource.url)}>
                       <Download />
                     </a>
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>{t("downloadOriginalDrawing")}</TooltipContent>
+                <TooltipContent>{t(resource.kind === "model" ? "downloadModel" : "downloadOriginalDrawing")}</TooltipContent>
               </Tooltip>
             )}
           </TooltipProvider>
@@ -193,7 +196,7 @@ export default function ResourcePreviewPanel({ resource, onClose }: ResourcePrev
               }}>{downloading ? t("mediaDownloading") : t("downloadMedia")}</Button>
               {downloadError && <p role="alert" className="text-sm text-destructive">{t("mediaDownloadFailed")}</p>}
             </div>
-          ) : resource.kind === "dxf" ? <DxfPreview key={resource.url} url={resource.url} /> : resource.kind === "image" ? (
+          ) : resource.kind === "model" ? <ModelPreview key={resource.url} url={resource.url} /> : resource.kind === "dxf" ? <DxfPreview key={resource.url} url={resource.url} /> : resource.kind === "image" ? (
             imageError ? (
               <p className="p-4 text-sm text-muted-foreground">{t("imageLoadFailed")}</p>
             ) : (

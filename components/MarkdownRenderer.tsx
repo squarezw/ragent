@@ -1,6 +1,8 @@
 "use client";
 import { workspaceUrl } from "@/lib/workspaceBrowser";
 import React from "react";
+import dynamic from "next/dynamic";
+const ModelPreviewPanel = dynamic(() => import("@/app/chat/components/ResourcePreviewPanel"), { ssr: false });
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
@@ -53,6 +55,7 @@ export function MarkdownRenderer({
   highlightText,
   onPreviewResource,
 }: MarkdownRendererProps) {
+  const [localModel, setLocalModel] = React.useState<PreviewResource | null>(null);
   if (!content) return null;
 
   // 创建一个用于高亮文本的包装函数
@@ -154,6 +157,11 @@ export function MarkdownRenderer({
                 onClick={(event) => {
                   const label = event.currentTarget.textContent || "";
                   const resource = toPreviewResource("url", href, chatMediaKind(label) ? label : undefined);
+                  if (resource?.kind === "model" && !onPreviewResource) {
+                    event.preventDefault();
+                    setLocalModel(resource);
+                    return;
+                  }
                   if (resource && onPreviewResource) {
                     event.preventDefault();
                     onPreviewResource(resource);
@@ -205,6 +213,7 @@ export function MarkdownRenderer({
       >
         {content}
       </ReactMarkdown>
+      {localModel && <ModelPreviewPanel resource={localModel} onClose={() => setLocalModel(null)} />}
     </div>
   );
 }

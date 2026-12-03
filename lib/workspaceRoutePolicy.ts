@@ -120,6 +120,7 @@ export const workspaceDirectRoutes: string[] = [
   "/api/internal/docx/convert",
   "/api/chat/preview-artifact",
   "/api/chat/preview-dxf",
+  "/api/chat/preview-model",
   "/api/pdf/markdown-to-pdf",
   "/api/v1/crawler/test",
   "/api/dashboard/statistics",
