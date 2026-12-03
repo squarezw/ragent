@@ -1,13 +1,25 @@
-/** Only published MCP model files and their sibling materials use this proxy. */
+/** Recognize downloadable model formats independently of the publishing service. */
 export function isPublishedModelUrl(raw: string, includeMaterial = false): boolean {
   try {
     const url = new URL(raw);
-    if (url.origin !== "https://mcp.ragents.net" || url.username || url.password || url.search || url.hash) return false;
-    const match = /^\/blender\/download\/[a-f0-9]{48}\/([^/]+)$/.exec(url.pathname);
-    if (!match) return false;
-    const name = decodeURIComponent(match[1]);
-    return !/[/\\\x00-\x1f]/.test(name) && (/\.(obj|glb)$/i.test(name) || (includeMaterial && /\.mtl$/i.test(name)));
+    if (url.protocol !== "https:" || url.username || url.password) return false;
+    const path = decodeURIComponent(url.pathname);
+    return /\.(obj|glb)$/i.test(path) || (includeMaterial && /\.mtl$/i.test(path));
   } catch { return false; }
+}
+
+/** Proxy only explicitly configured HTTPS directories, bounded by path segments. */
+export function canProxyModel(raw: string, directories: string): boolean {
+  if (!isPublishedModelUrl(raw, true)) return false;
+  const target = new URL(raw);
+  if (/%(?:2f|5c|25|2e)/i.test(target.pathname)) return false;
+  return directories.split(",").some(value => {
+    try {
+      const base = new URL(value.trim());
+      return !base.username && !base.password && !base.search && !base.hash &&
+        base.origin === target.origin && target.pathname.startsWith(base.pathname.replace(/\/?$/, "/"));
+    } catch { return false; }
+  });
 }
 /** Recognize only the canonical relative chat artifact route produced by the service. */
 export function parseChatArtifactUrl(raw: string) {

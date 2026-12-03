@@ -1,12 +1,12 @@
 import { requireAuth } from "@/lib/auth";
-import { isPublishedModelUrl } from "@/lib/chatResourcePreview";
+import { canProxyModel } from "@/lib/chatResourcePreview";
 import type { NextApiRequest, NextApiResponse } from "next";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "GET") return res.status(405).end();
   if (!requireAuth(req, res)) return;
   const url = req.query.url;
-  if (typeof url !== "string" || !isPublishedModelUrl(url, true)) return res.status(400).end();
+  if (typeof url !== "string" || !canProxyModel(url, process.env.MODEL_PREVIEW_ALLOWED_BASE_URLS || "")) return res.status(403).end();
   try {
     const upstream = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(30000) });
     if (!upstream.ok) return res.status(upstream.status).end();
