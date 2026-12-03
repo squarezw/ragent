@@ -20,7 +20,10 @@ export default function ModelPreview({url}) {
     function draw() { renderer.render(scene, camera); }
     const camera = new THREE.PerspectiveCamera(40, 1, 0.001, 1000);
     async function fetchFile(source) {
-      const response = await fetch(workspaceUrl("/api/chat/preview-model?url=" + encodeURIComponent(source)), {signal: abort.signal});
+      let response = await fetch(workspaceUrl("/api/chat/preview-model?url=" + encodeURIComponent(source)), {signal: abort.signal});
+      if (response.status === 403) {
+        response = await fetch(source, {signal: abort.signal, credentials: "omit", referrerPolicy: "no-referrer"});
+      }
       if (!response.ok) throw new Error("Model file unavailable");
       return response;
     }
@@ -33,7 +36,7 @@ export default function ModelPreview({url}) {
       });
       const file = await fetchFile(url);
       let model;
-      if (/\.obj$/i.test(url)) {
+      if (/\.obj$/i.test(new URL(url).pathname)) {
         const source = await file.text();
         const loader = new OBJLoader(manager);
         const mtl = /^mtllib[ \t]+([^\r\n]+\.mtl)[ \t]*$/im.exec(source)?.[1]?.trim();

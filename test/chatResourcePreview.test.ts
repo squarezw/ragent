@@ -46,3 +46,13 @@ test("unsupported file links do not open empty web previews", () => {
   assert.equal(toPreviewResource("url", "https://example.com/page.html")?.kind, "url");
   assert.equal(toPreviewResource("url", "https://example.com/article"), null);
 });
+
+test("model preview proxy uses deployment-specific directory boundaries", async () => {
+  const {canProxyModel} = await import("../lib/chatResourcePreview.ts");
+  const base = "https://assets.example.org/exports";
+  assert.equal(canProxyModel(base + "/part.obj", base), true);
+  assert.equal(canProxyModel(base + "/part.obj", ""), false);
+  assert.equal(canProxyModel(base + "-private/part.glb", base), false);
+  assert.equal(canProxyModel("https://other.example.org/exports/part.obj", base), false);
+  assert.equal(canProxyModel(base + "/%252e%252e/private.obj", base), false);
+});
