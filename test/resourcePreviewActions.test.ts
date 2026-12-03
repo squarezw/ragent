@@ -35,11 +35,11 @@ test("DXF previews expose an original-file download without using the preview pr
   assert.match(
     panel,
     /resource\.kind === "dxf"/,
-    "download action should only render for DXF resources"
+    "download action should render for DXF resources"
   );
   assert.match(
     panel,
-    /aria-label=\{t\("downloadOriginalDrawing"\)\}/,
+    /aria-label=\{t\(resource\.kind === "model" \? "downloadModel" : "downloadOriginalDrawing"\)\}/,
     "the download action needs a localized accessible name"
   );
   assert.match(
@@ -50,7 +50,7 @@ test("DXF previews expose an original-file download without using the preview pr
   assert.match(panel, /<Download/, "the download should use an icon");
   assert.match(
     panel,
-    /<TooltipContent>\{t\("downloadOriginalDrawing"\)\}<\/TooltipContent>/,
+    /<TooltipContent>\{t\(resource\.kind === "model" \? "downloadModel" : "downloadOriginalDrawing"\)\}<\/TooltipContent>/,
     "the download tooltip should use its localized label"
   );
   assert.doesNotMatch(
@@ -61,7 +61,7 @@ test("DXF previews expose an original-file download without using the preview pr
 });
 
 test("resource preview action translations stay in sync", () => {
-  for (const key of ["openInNewTab", "downloadOriginalDrawing"]) {
+  for (const key of ["openInNewTab", "downloadOriginalDrawing", "downloadModel", "modelPreview", "modelLoadFailed", "modelLoading"]) {
     assert.equal(typeof zhChat[key], "string", `missing Chinese ${key} translation`);
     assert.ok(zhChat[key].trim(), `Chinese ${key} translation is empty`);
     assert.equal(typeof enChat[key], "string", `missing English ${key} translation`);

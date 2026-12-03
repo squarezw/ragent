@@ -1,3 +1,14 @@
+/** Only published MCP model files and their sibling materials use this proxy. */
+export function isPublishedModelUrl(raw: string, includeMaterial = false): boolean {
+  try {
+    const url = new URL(raw);
+    if (url.origin !== "https://mcp.ragents.net" || url.username || url.password || url.search || url.hash) return false;
+    const match = /^\/blender\/download\/[a-f0-9]{48}\/([^/]+)$/.exec(url.pathname);
+    if (!match) return false;
+    const name = decodeURIComponent(match[1]);
+    return !/[/\\\x00-\x1f]/.test(name) && (/\.(obj|glb)$/i.test(name) || (includeMaterial && /\.mtl$/i.test(name)));
+  } catch { return false; }
+}
 /** Recognize only the canonical relative chat artifact route produced by the service. */
 export function parseChatArtifactUrl(raw: string) {
   const match = /^\/api\/chat\/sessions\/([1-9]\d*)\/artifacts\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/download(?:\?([^#]*))?$/.exec(raw);
@@ -7,7 +18,7 @@ export function parseChatArtifactUrl(raw: string) {
 
 export type PreviewResource =
   | { kind: "image"; url: string; alt?: string }
-  | { kind: "url" | "dxf"; url: string }
+  | { kind: "url" | "dxf" | "model"; url: string }
   | { kind: "audio" | "video"; url: string; filename?: string };
 
 /** Only WAV and MP4 opt into native playback; other file behavior is unchanged. */
@@ -30,6 +41,7 @@ export function toPreviewResource(
   if (!rawUrl) return null;
 
   try {
+    if (kind === "url" && isPublishedModelUrl(rawUrl)) return { kind: "model", url: rawUrl };
     const artifact = parseChatArtifactUrl(rawUrl);
     const local = Boolean(artifact) || rawUrl.startsWith("/api/oss/");
     const url = new URL(rawUrl, local ? "https://local.invalid" : undefined);
@@ -71,6 +83,7 @@ export function attachmentPreviewResource(file: { filename: string; url?: string
 
 /** All files outside the supported preview list use normal downloads in Chat. */
 export function isChatDownloadOnly(name: string, _mimetype = ""): boolean {
+  if (isPublishedModelUrl(name)) return false;
   name = parseChatArtifactUrl(name)?.filename || name;
   if (chatMediaKind(name, _mimetype)) return false;
   try {
