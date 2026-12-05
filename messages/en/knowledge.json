@@ -49,6 +49,7 @@
   "crawlerSelectDatasetFirst": "Please select a knowledge base first",
   "back": "Back",
   "filesUnit": "files",
+  "downloadArchiveName": "Selected files.zip",
   "selectedFiles": "{count, plural, =1 {1 file selected} other {# files selected}}",
   "segment": "Segment",
   "segmentAll": "Segment All",

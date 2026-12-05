@@ -16,7 +16,7 @@ import { FileItem, useFileManagement } from "@/hooks/useFileManagement";
 import { useSegmentManagement } from "@/hooks/useSegmentManagement";
 import { useTagManagement } from "@/hooks/useTagManagement";
 import { useVectorization } from "@/hooks/useVectorization";
-import { downloadFileFromFile } from "@/lib/fileApi";
+import { downloadFileFromFile, getFileBlobFromFile, saveFileBlob } from "@/lib/fileApi";
 import { toast } from "sonner";
 
 import { FilePreviewDialog } from "@/components/FilePreviewDialog";
@@ -97,6 +97,7 @@ export default function KnowledgePage() {
   const [batchDeleting, setBatchDeleting] = useState(false);
   const [vectorizingAll, setVectorizingAll] = useState(false);
   const [vectorizeAllRefreshUntil, setVectorizeAllRefreshUntil] = useState<number | null>(null);
+  const [batchDownloading, setBatchDownloading] = useState(false);
   const [downloadingFileId, setDownloadingFileId] = useState<string | null>(null);
 
   // 自定义 Hooks
@@ -483,6 +484,39 @@ export default function KnowledgePage() {
     setPreviewFile(file);
   }, []);
 
+  async function handleBatchDownload() {
+    const selected: FileItem[] = fileList.filter((file: FileItem) => selectedFileIds.has(file.id));
+    if (batchDownloading || !selected.length) return;
+    setBatchDownloading(true);
+    try {
+      if (selected.length === 1) {
+        await downloadFileFromFile(selected[0]);
+        return;
+      }
+      const { default: JSZip } = await import("jszip");
+      const zip = new JSZip();
+      const usedNames = new Set<string>();
+      for (const file of selected) {
+        const name = (file.originalname || file.filename).replace(/[/\\:*?"<>|]/g, "_").replace(/^[.]+$|[. ]+$/g, "") || "file";
+        const dot = name.lastIndexOf(".");
+        const stem = dot > 0 ? name.slice(0, dot) : name;
+        const extension = dot > 0 ? name.slice(dot) : "";
+        let entry = name;
+        let suffix = 2;
+        while (usedNames.has(entry.toLowerCase())) {
+          entry = `${stem} (${suffix++})${extension}`;
+        }
+        usedNames.add(entry.toLowerCase());
+        zip.file(entry, await (await getFileBlobFromFile(file)).arrayBuffer());
+      }
+      saveFileBlob(await zip.generateAsync({ type: "blob" }), t("downloadArchiveName"));
+    } catch (error: unknown) {
+      toast.error(t("downloadError", { message: getErrorMessage(error, t("download")) }));
+    } finally {
+      setBatchDownloading(false);
+    }
+  }
+
   // 下载文件处理
   const handleDownloadFile = useCallback(
     async (file: FileItem) => {
@@ -565,6 +599,8 @@ export default function KnowledgePage() {
             selectedFileIds={selectedFileIds}
             files={fileList}
             onBatchVectorize={handleBatchVectorize}
+            onBatchDownload={handleBatchDownload}
+            batchDownloading={batchDownloading}
             onBatchTag={() => setShowBatchTagDialog(true)}
             onBatchDelete={handleBatchDelete}
             onClearSelection={() => setSelectedFileIds(new Set())}
