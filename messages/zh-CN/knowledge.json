@@ -49,6 +49,7 @@
   "crawlerSelectDatasetFirst": "请选择知识库后使用爬虫",
   "back": "返回",
   "filesUnit": "个文件",
+  "downloadArchiveName": "选中的文件.zip",
   "selectedFiles": "已选择 {count} 个文件",
   "segment": "分段",
   "segmentAll": "全部分段",

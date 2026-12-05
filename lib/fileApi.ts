@@ -52,10 +52,14 @@ export async function downloadFile(
           type: response.headers["content-type"] || "application/octet-stream",
         });
 
+  saveFileBlob(blob, originalname || filename);
+}
+
+export function saveFileBlob(blob: Blob, filename: string): void {
   const blobUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = blobUrl;
-  link.download = originalname || filename;
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

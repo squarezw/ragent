@@ -2,13 +2,15 @@
 
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
-import { Rocket, Tag, Trash2 } from "lucide-react";
+import { Download, Loader2, Rocket, Tag, Trash2 } from "lucide-react";
 import { useVectorization } from "@/hooks/useVectorization";
 
 interface FileActionToolbarProps {
   selectedFileIds: Set<string>;
   files: Array<{ id: string; status: string }>;
   onBatchVectorize: () => void;
+  onBatchDownload: () => void;
+  batchDownloading: boolean;
   onBatchTag: () => void;
   onBatchDelete: () => void;
   onClearSelection: () => void;
@@ -19,6 +21,8 @@ export const FileActionToolbar = ({
   selectedFileIds,
   files,
   onBatchVectorize,
+  onBatchDownload,
+  batchDownloading,
   onBatchTag,
   onBatchDelete,
   onClearSelection,
@@ -46,7 +50,7 @@ export const FileActionToolbar = ({
       : 0;
 
   return (
-    <div className="flex items-center gap-4 mb-4 p-3 bg-primary/5 rounded-lg border">
+    <div className="flex flex-wrap items-center gap-4 mb-4 p-3 bg-primary/5 rounded-lg border">
       <span className="text-sm text-primary">
         {t("selectedFiles", { count: selectedFileIds.size })}
       </span>
@@ -64,6 +68,11 @@ export const FileActionToolbar = ({
       <Button size="sm" variant="outline" onClick={onBatchTag} disabled={batchDeleting}>
         <Tag className="h-4 w-4 mr-1" />
         {t("addTags")}
+      </Button>
+
+      <Button size="sm" variant="outline" onClick={onBatchDownload} disabled={batchDownloading || batchDeleting}>
+        {batchDownloading ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Download className="h-4 w-4 mr-1" />}
+        {t("download")}
       </Button>
 
       {processingFiles.length > 0 && (
