@@ -9,12 +9,14 @@ test("actual Chat page restores history and partial once, then replaces assistan
   assert.ok(list);
   assert.equal(list.props.messages.length, 1);
   assert.equal(list.props.streamingMessage, "partial");
+  assert.equal(list.props.streamingAppId, 7);
   assert.deepEqual(page.calls.apps, ["7"]);
   page.emit(run({ status: "completed", cursor: 3, answer: "finished" }));
   page.emit(run({ status: "completed", cursor: 3, answer: "finished" }));
   list = page.find("MessageList");
   assert.equal(list?.props.messages.length, 2);
   assert.equal(list?.props.messages[1].content, "finished");
+  assert.equal(list?.props.messages[1].appId, 7);
 });
 test("actual page navigation/new chat/unmount only detach while Stop explicitly requests stop", async () => {
   const page = mount({ active: [run()] });
@@ -161,4 +163,15 @@ test("a plain HTTP 402 stays visible in the conversation as a credit error", asy
   await page.find("WelcomeView")!.props.onSend();
   page.render();
   assert.equal(page.find("MessageList")!.props.messages.at(-1).error, "insufficientBalance");
+});
+
+test("historical replies retain the employee for each turn including unassigned turns", async () => {
+  const page = mount({ search: "?session_id=42", details: [
+    { id: 1, question: "one", answer: "first", appId: 8 },
+    { id: 2, question: "two", answer: "second", appId: null },
+    { id: 3, question: "three", answer: "legacy" },
+  ] });
+  await page.settle();
+  const replies = page.find("MessageList")?.props.messages.filter((message: { role: string }) => message.role === "assistant");
+  assert.deepEqual(Array.from(replies, (message: { appId: number | null }) => message.appId), [8, null, 7]);
 });
