@@ -12,7 +12,7 @@ export function chatRunStorageKey() {
   const scope = getWorkspaceSnapshot();
   return `ragent:chat-run:${scope.actorId}:${scope.tenantId}`;
 }
-export function useChatRun() {
+export function useChatRun({ persist = true }: { persist?: boolean } = {}) {
   const [chatId, setChatId] = useState<string | null>(null);
   const [connection, setConnection] = useState<RunConnection>("detached");
   const client = useRef<ChatRunClient | null>(null);
@@ -43,13 +43,14 @@ export function useChatRun() {
   }, []);
   useEffect(() => () => client.current?.detach(), []);
   const remember = useCallback((run: ChatRunSnapshot) => {
+    if (!persist) return;
     try {
       const key = chatRunStorageKey();
       const value = JSON.stringify({ run_id: run.run_id, session_id: run.session_id });
       sessionStorage.setItem(key, value);
       localStorage.setItem(key, value);
     } catch {}
-  }, []);
+  }, [persist]);
   const subscribe = useCallback(
     (
       run: ChatRunSnapshot,
@@ -81,7 +82,7 @@ export function useChatRun() {
       const requestId = crypto.randomUUID();
       const key = chatRunStorageKey();
       try {
-        sessionStorage.setItem(`${key}:pending`, requestId);
+        if (persist) sessionStorage.setItem(`${key}:pending`, requestId);
       } catch {}
       const run = await getClient().start(
         {
@@ -96,12 +97,12 @@ export function useChatRun() {
       if (key === chatRunStorageKey() && epoch === viewEpoch.current) {
         remember(run);
         try {
-          sessionStorage.removeItem(`${key}:pending`);
+          if (persist) sessionStorage.removeItem(`${key}:pending`);
         } catch {}
       }
       return run;
     },
-    [chatId, remember, getClient]
+    [chatId, remember, getClient, persist]
   );
   return {
     chatId,
