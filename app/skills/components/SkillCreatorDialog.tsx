@@ -1,5 +1,7 @@
 "use client";
 
+import styles from "./SkillCreatorDialog.module.css";
+
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -127,8 +129,8 @@ export default function SkillCreatorDialog({ disabled }: { disabled: boolean }) 
           {t("creatorChatTitle")}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
+      <DialogContent className={styles.dialog}>
+        <DialogHeader className="shrink-0 pr-5">
           <DialogTitle>{t("creatorChatTitle")}</DialogTitle>
           <DialogDescription>
             {employee
@@ -142,7 +144,7 @@ export default function SkillCreatorDialog({ disabled }: { disabled: boolean }) 
               ref={log}
               role="log"
               aria-label={t("creatorChatHistory")}
-              className="max-h-[45dvh] space-y-4 overflow-y-auto"
+              className={styles.history}
             >
               {turns.map((turn, i) => (
                 <div key={i} className="space-y-2">
@@ -175,14 +177,24 @@ export default function SkillCreatorDialog({ disabled }: { disabled: boolean }) 
                 event.preventDefault();
                 void send();
               }}
-              className="space-y-2"
+              className="shrink-0 space-y-2"
             >
               <Textarea
+                className="resize-none"
                 aria-label={t("creatorChatPrompt")}
                 placeholder={t("creatorChatPrompt")}
                 value={input}
                 disabled={busy}
                 onChange={(event) => setInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key !== "Enter" || event.shiftKey || event.ctrlKey ||
+                    event.metaKey || event.altKey || event.nativeEvent.isComposing ||
+                    event.nativeEvent.keyCode === 229
+                  ) return;
+                  event.preventDefault();
+                  if (!event.repeat) event.currentTarget.form?.requestSubmit();
+                }}
               />
               <Button type="submit" disabled={busy || !input.trim()}>
                 {t("creatorChatSend")}
