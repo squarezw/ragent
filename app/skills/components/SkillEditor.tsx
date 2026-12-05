@@ -34,6 +34,8 @@ import {
 import type { Skill, SkillVisibility } from "@/types/skill";
 import type { SkillPayload } from "@/hooks/useSkills";
 
+import SkillCreatorDialog from "./SkillCreatorDialog";
+
 interface SkillEditorProps {
   /** 编辑模式传入已加载的 skill；新建传 null */
   skill: Skill | null;
@@ -221,7 +223,7 @@ export default function SkillEditor({
       JSON.stringify(requiresTools) !== JSON.stringify(normalizeRequiresList(skill?.requires?.tools))
     ) ? "true" : undefined}>
       <CardHeader>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             {/* 只读态说「编辑」是骗人的——页面上一个能改的地方都没有 */}
             <CardTitle>
@@ -238,7 +240,8 @@ export default function SkillEditor({
               </Badge>
             )}
           </div>
-          <div className="flex gap-2 items-center">
+          <div className="flex flex-wrap gap-2 items-center">
+            {!readOnly && !skill && <SkillCreatorDialog disabled={saving} />}
             {readOnly && (
               // 内置技能：说清「为什么没有保存按钮」。凭空少一排按钮会让人以为界面坏了
               <p className="text-sm text-muted-foreground mr-2">{t("managedHint")}</p>
