@@ -176,12 +176,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     // Read only the sanitized terminal error projection after session authorization.
     // Old installations without the optional chat-run migration still serve history.
+    const runAppIds = new Map<number, number | null>();
     const ownedSteps = new Map<number, Record<string, unknown>[]>();
     const failedErrors = new Map<number, { message?: string; code?: string }>();
     if (detailsResult.rows.length > 0) {
       try {
         const runs = await pool.query(`
-          SELECT DISTINCT ON (r.detail_id) r.detail_id, r.status,
+          SELECT DISTINCT ON (r.detail_id) r.detail_id, r.status, r.app_id,
             ${String(session.user_id) === String(currentUserId) ? "r.projection->'tool_steps'" : "NULL"} AS tool_steps,
             r.projection->'error'->>'message' AS error_message,
             r.projection->'error'->>'code' AS error_code
@@ -192,6 +193,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           ORDER BY r.detail_id, r.updated_at DESC
         `, workspace.enabled ? [id, detailsResult.rows.map(detail => detail.id), workspace.tenantId] : [id, detailsResult.rows.map(detail => detail.id)]);
         for (const run of runs.rows) {
+          runAppIds.set(run.detail_id, run.app_id);
           if (Array.isArray(run.tool_steps) && String(session.user_id) === String(currentUserId)) {
             const fields = ["name", "phase", "ok", "display_name", "skill", "purpose", "detail", "tool_call_id", "started_at", "ended_at"];
             ownedSteps.set(run.detail_id, run.tool_steps.filter((step: unknown) => step && typeof step === "object").map((step: Record<string, unknown>) => {
@@ -290,6 +292,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         voice_heard_chars: detail.voice_heard_chars,
         question: detail.question,
         answer: detail.answer,
+        appId: runAppIds.has(detail.id) ? runAppIds.get(detail.id) : session.app_id,
         error: failedErrors.get(detail.id),
         tool_steps: ownedSteps.get(detail.id),
         attachments: normalizeSessionAttachments(detail.attachments),

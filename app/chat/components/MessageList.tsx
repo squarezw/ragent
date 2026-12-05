@@ -30,6 +30,7 @@ function getFileIcon(mimetype?: string) {
 }
 
 interface Message {
+  appId?: number | null;
   toolSteps?: ToolStep[];
   skillArtifacts?: ChatTurnArtifact[];
   voice?: boolean;
@@ -48,6 +49,8 @@ interface Message {
 }
 
 interface MessageListProps {
+  apps: ReadonlyArray<{ id: number; name: string }>;
+  streamingAppId: number | null;
   messages: Message[];
   streamingMessage: string;
   streamingVoice?: boolean;
@@ -69,7 +72,18 @@ interface MessageListProps {
   onPreviewResource: (resource: PreviewResource) => void;
 }
 
+function AssistantHeader({ name }: { name?: string }) {
+  return (
+    <div className="flex min-h-8 max-w-full items-center gap-2">
+      <Bot aria-hidden="true" className="h-4 w-4 shrink-0 text-success" />
+      {name && <span className="min-w-0 break-words text-sm font-medium">{name}</span>}
+    </div>
+  );
+}
+
 export default function MessageList({
+  apps,
+  streamingAppId,
   messages,
   streamingMessage,
   streamingVoice,
@@ -133,9 +147,7 @@ export default function MessageList({
         ) : (
           <div key={i} className="flex justify-start">
             <div className="flex flex-col items-start gap-2 min-w-0 w-full">
-              <div className="w-8 h-8 flex items-center justify-start flex-shrink-0">
-                <Bot className="w-4 h-4 text-success" />
-              </div>
+              <AssistantHeader name={apps.find((app) => app.id === msg.appId)?.name} />
               {Boolean(msg.toolSteps?.length) && <ToolActivity steps={msg.toolSteps!} running={false} />}
               <div className="py-3 min-w-0 w-full">
                 <div className="break-words">
@@ -181,9 +193,7 @@ export default function MessageList({
       {isStreaming && !streamingMessage && (
         <div className="flex justify-start">
           <div className="flex flex-col items-start gap-2 min-w-0 w-full">
-            <div className="w-8 h-8 flex items-center justify-start flex-shrink-0 animate-pulse">
-              <Bot className="w-4 h-4 text-success" />
-            </div>
+            <AssistantHeader name={apps.find((app) => app.id === streamingAppId)?.name} />
             <div className="py-3">
               <div className="flex items-center gap-2">
                 <span className="flex items-center gap-1">
@@ -230,9 +240,7 @@ export default function MessageList({
       {isStreaming && streamingMessage && (
         <div className="flex justify-start">
           <div className="flex flex-col items-start gap-2 min-w-0 w-full">
-            <div className="w-8 h-8 flex items-center justify-start flex-shrink-0">
-              <Bot className="w-4 h-4 text-success" />
-            </div>
+            <AssistantHeader name={apps.find((app) => app.id === streamingAppId)?.name} />
             <div className="py-3 min-w-0 w-full">
               <div className="break-words">
                 {streamingVoice ? <span className="whitespace-pre-wrap">{spokenText(streamingMessage)}</span> : <MarkdownRenderer

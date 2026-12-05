@@ -65,6 +65,7 @@ function projectToolSteps(steps: ChatRunSnapshot["tool_steps"], updatedAt: strin
 }
 
 interface Message {
+  appId?: number | null;
   toolSteps?: ToolStep[];
   skillArtifacts?: ChatTurnArtifact[];
   voice?: boolean;
@@ -126,6 +127,7 @@ export default function ChatPage() {
 
   const [enableWebSearch] = useState(false);
   const [streamingMessage, setStreamingMessage] = useState<string>("");
+  const [streamingAppId, setStreamingAppId] = useState<number | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   // In-flight tool indicator driven by `event: tool_status` SSE frames.
   // `label` prefers the skill name over the raw tool name.
@@ -376,6 +378,7 @@ export default function ChatPage() {
         if (!isCurrent()) return;
         runRef.current = next;
         setRunStatus(next.status);
+        setStreamingAppId(next.app_id);
         setChatId(next.session_id);
         const done = terminalRun(next.status);
         const voice = next.interaction_mode === "voice" || voiceTurn.current?.run === next.run_id;
@@ -415,6 +418,7 @@ export default function ChatPage() {
           }
           messages.push({
             role: "assistant",
+            appId: next.app_id,
             content,
             toolSteps: projectedSteps,
             voice,
@@ -476,6 +480,7 @@ export default function ChatPage() {
     const version = ++conversationVersion.current;
     const question = value.trim();
     admissionPending.current = true;
+    setStreamingAppId(selectedAppId ? Number(selectedAppId) : null);
     const turn = voice ? { run: null as string | null, interrupted: false } : null;
     voiceTurn.current = turn;
     setStreamingVoice(voice);
@@ -611,6 +616,7 @@ export default function ChatPage() {
           if (restoredRun?.detail_id === detail.id) continue;
           historyMessages.push({
             role: "assistant",
+            appId: detail.appId === undefined ? sessionData.appId : detail.appId,
             content: detail.answer || "",
             toolSteps: projectToolSteps(detail.tool_steps ?? [], detail.updated_at ?? ""),
             skillArtifacts: turnArtifacts(sessionId, detail.skill_artifacts),
@@ -803,6 +809,8 @@ export default function ChatPage() {
           <div className="relative flex h-full min-h-0 w-full">
             <div className="flex min-h-0 min-w-0 flex-1 flex-col mx-auto px-1 sm:px-4 max-w-4xl">
               <MessageList
+                apps={apps}
+                streamingAppId={streamingAppId}
                 messages={messages}
                 streamingVoice={streamingVoice}
                 streamingMessage={visibleStreamingMessage}
