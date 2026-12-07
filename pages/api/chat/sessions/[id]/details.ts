@@ -327,7 +327,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
                 cacheReadTokens: detail.cache_read_tokens,
                 // 积分：没有流水就是 undefined（该轮无租户归属 / 早于计费上线），
                 // 不要补 0 —— 0 会被读成「这轮免费」
-                credits: detail.credits === null ? undefined : String(detail.credits),
+                credits: detail.credits == null ? undefined : String(detail.credits),
                 cacheWriteTokens: detail.cache_write_tokens,
               },
       })),
