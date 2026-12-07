@@ -14,7 +14,10 @@
 }
 .row[aria-current="page"] { font-weight: 500; }
 .clip { flex: 1; min-width: 0; overflow: hidden; }
-.title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.clip[data-overflow="true"] {
+  mask-image: linear-gradient(to right, black max(0px, calc(100% - 1.5em)), transparent);
+}
+.title { display: block; width: max-content; white-space: nowrap; }
 .unread {
   display: inline-block;
   width: .5rem;
@@ -26,8 +29,10 @@
 .running { flex: none; animation: pulse 1.5s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .4; } }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .row[data-completed="true"]:is(:hover, :focus-visible) .title[data-overflow="true"] {
-    overflow: visible;
+  .row[data-completed="true"]:is(:hover, :focus-visible) .clip[data-overflow="true"] {
+    mask-image: none;
+  }
+  .row[data-completed="true"]:is(:hover, :focus-visible) .clip[data-overflow="true"] .title {
     animation: scroll-title var(--duration) .5s linear infinite alternate;
   }
 }
