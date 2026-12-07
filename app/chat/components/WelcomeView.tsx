@@ -42,8 +42,6 @@ interface WelcomeViewProps {
   onRemoveAttachment: (index: number) => void;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
 
-  // History
-  onHistoryOpen: () => void;
 
   // Dataset selection
   apps: App[];
@@ -84,7 +82,6 @@ export default function WelcomeView({
   onFileDrop,
   onRemoveAttachment,
   fileInputRef,
-  onHistoryOpen,
   apps,
   appsLoading,
   selectedAppId,
@@ -145,7 +142,6 @@ export default function WelcomeView({
             onFileDrop={onFileDrop}
             onRemoveAttachment={onRemoveAttachment}
             fileInputRef={fileInputRef}
-            onHistoryOpen={onHistoryOpen}
             placeholder={t("placeholderInitial")}
             apps={apps}
             appsLoading={appsLoading}

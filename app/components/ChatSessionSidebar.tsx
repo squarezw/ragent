@@ -1,0 +1,113 @@
+"use client";
+
+import { createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
+import { SidebarMenuSub, SidebarMenuSubItem, useSidebar } from "@/components/ui/sidebar";
+import { useChatHistory } from "@/hooks/useChatHistory";
+import styles from "./ChatSessionSidebar.module.css";
+
+const HistoryContext = createContext<(ReturnType<typeof useChatHistory> & {
+  selected: string | null;
+  setSelected: (sessionId: string) => void;
+}) | null>(null);
+
+// Keep the subscription alive while the mobile navigation sheet is closed.
+export function ChatHistoryProvider({ actorId, tenantId, children }: {
+  actorId: number; tenantId: number; children: ReactNode;
+}) {
+  const [selected, setSelected] = useState<string | null>(null);
+
+  const state = useChatHistory(actorId, tenantId, selected);
+
+  useEffect(() => {
+    const fromLocation = () => setSelected(new URLSearchParams(window.location.search).get("session_id"));
+    const onSession = (event: Event) => setSelected((event as CustomEvent<{ sessionId: string | null }>).detail.sessionId);
+    fromLocation();
+    window.addEventListener("ragent:chat-session-changed", onSession);
+    window.addEventListener("popstate", fromLocation);
+    return () => {
+      window.removeEventListener("ragent:chat-session-changed", onSession);
+      window.removeEventListener("popstate", fromLocation);
+    };
+  }, []);
+
+  return <HistoryContext.Provider value={{ ...state, selected, setSelected }}>{children}</HistoryContext.Provider>;
+}
+
+export default function ChatSessionSidebar() {
+  const t = useTranslations("chat");
+  const { setOpenMobile } = useSidebar();
+  const state = useContext(HistoryContext);
+  if (!state) return null;
+  const { history, unreadIds, error, loading, loadingMore, hasMore, more, retry, selected, setSelected } = state;
+
+  const navigate = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (selected !== id) {
+      if (!window.dispatchEvent(new Event("ragent:before-chat-navigation", { cancelable: true }))) return;
+      window.history.pushState(null, "", event.currentTarget.href);
+      setSelected(id);
+      window.dispatchEvent(new Event("ragent:chat-navigate"));
+    }
+    setOpenMobile(false);
+  };
+
+  function measureTitle(row: HTMLElement) {
+    const title = row.querySelector<HTMLElement>("[data-session-title]");
+    if (!title) return;
+    const distance = title.scrollWidth - title.clientWidth;
+    title.style.setProperty("--travel", `-${distance}px`);
+    title.style.setProperty("--duration", `${Math.max(2, distance / 40)}s`);
+    title.dataset.overflow = String(distance > 0);
+  }
+
+  return (
+    <SidebarMenuSub aria-label={t("historyRecords")} className="mr-0 px-1">
+      {history.map(item => {
+        const id = String(item.id);
+        return (
+          <SidebarMenuSubItem key={id}>
+            <a
+              href={`/chat?session_id=${encodeURIComponent(id)}`}
+              className={styles.row}
+              aria-current={selected === id ? "page" : undefined}
+              onClick={event => navigate(event, id)}
+              onPointerEnter={event => measureTitle(event.currentTarget)}
+              onFocus={event => measureTitle(event.currentTarget)}
+              data-completed={!item.running}
+              title={item.summary}
+            >
+              <span className={styles.clip}>
+                <span data-session-title className={styles.title}>{item.summary || t("newConversation")}</span>
+              </span>
+              {item.running && <span className={styles.running}>
+                <span className="sr-only">{t("sessionRunning")}</span>
+                <span aria-hidden="true">···</span>
+              </span>}
+              {!item.running && selected !== id && unreadIds.has(item.id) && (
+                <span className={styles.unread} role="img" aria-label={t("sessionUnread")} />
+              )}
+            </a>
+          </SidebarMenuSubItem>
+        );
+      })}
+      {error ? (
+        <SidebarMenuSubItem className="px-2 py-1 text-xs text-muted-foreground">
+          <span role="status">{t("loadHistoryFailed")}</span>{" "}
+          <button type="button" className="underline" onClick={retry}>{t("retryHistory")}</button>
+        </SidebarMenuSubItem>
+      ) : (loading || !history.length) ? (
+        <SidebarMenuSubItem role="status" className="px-2 py-1 text-xs text-muted-foreground">
+          {t(loading ? "loadingHistory" : "noHistory")}
+        </SidebarMenuSubItem>
+      ) : hasMore ? (
+        <SidebarMenuSubItem>
+          <button type="button" disabled={loadingMore} className="rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground" onClick={more}>
+            {t(loadingMore ? "loadingHistory" : "moreHistory")}
+          </button>
+        </SidebarMenuSubItem>
+      ) : null}
+    </SidebarMenuSub>
+  );
+}

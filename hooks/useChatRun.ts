@@ -77,9 +77,8 @@ export function useChatRun({ persist = true }: { persist?: boolean } = {}) {
     [remember, getClient]
   );
   const start = useCallback(
-    async (question: string, datasetIds: string[], params: Record<string, unknown>) => {
+    async (question: string, datasetIds: string[], params: Record<string, unknown>, requestId: string = crypto.randomUUID()) => {
       const epoch = viewEpoch.current;
-      const requestId = crypto.randomUUID();
       const key = chatRunStorageKey();
       try {
         if (persist) sessionStorage.setItem(`${key}:pending`, requestId);

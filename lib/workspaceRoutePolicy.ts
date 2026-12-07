@@ -110,6 +110,7 @@ export const workspaceProxyRoutes = [
   "/api/tts/synthesize",
 ] as const;
 export const workspaceDirectRoutes: string[] = [
+  "/api/monitoring/chat-concurrency",
   "/api/v1/email/unread-config",
   "/api/v1/observe/summary",
   "/api/v1/observe/orders",

@@ -31,10 +31,14 @@ export const run = (patch: Partial<ChatRunSnapshot> = {}): ChatRunSnapshot => ({
 export function mount(
   options: {
     startError?: unknown;
+    attachments?: { filename: string; type: string; content: string; objectKey: string }[];
+    startPromise?: Promise<ChatRunSnapshot>;
     active?: ChatRunSnapshot[];
     search?: string;
+    historyState?: Record<string, unknown>;
     remembered?: Record<string, string>;
     activePromise?: Promise<ChatRunSnapshot[]>;
+    activeError?: Error;
     lateApps?: boolean;
     details?: Record<string, unknown>[];
   } = {}
@@ -44,13 +48,25 @@ export function mount(
   let pending: (() => void)[] = [];
   let dirty = false;
   let tree: Node;
-  const events: Record<string, () => void> = {};
+  const events: Record<string, (event?: any) => void> = {};
+  const location = { pathname: "/chat", search: options.search ?? "" };
+  const historyApi = {
+    state: (options.historyState ?? null) as unknown,
+    replaceState: navigateUrl,
+    pushState: navigateUrl,
+  };
+  function navigateUrl(state: unknown, _title: string, url: string) {
+    historyApi.state = state;
+    location.search = url.includes("?") ? url.slice(url.indexOf("?")) : "";
+  }
+  const announcements: Array<{ type: string; detail: any }> = [];
   const storage = new Map(Object.entries(options.remembered ?? {}));
   const voiceUpdates: unknown[][] = [];
   const requests: any[] = [];
   let voiceCallbacks: any;
   let callActive = false;
-  const calls = { voiceUpdates, requests, stop: 0, detach: 0, starts: 0, apps: [] as string[], history: [] as string[] };
+  const activeLookups: Array<{ sessionId?: string; requestId?: string }> = [];
+  const calls = { voiceUpdates, requests, activeLookups, stop: 0, detach: 0, starts: 0, apps: [] as string[], history: [] as string[] };
   let tenant = 3;
   let catalog = options.lateApps ? [] : [{ id: 7 }];
   const actor = 1;
@@ -104,17 +120,22 @@ export function mount(
       calls.detach++;
       update = undefined;
     },
-    start: async (question: string, datasets: unknown, params: unknown) => {
-      requests.push({question, datasets, params});
+    start: async (question: string, datasets: unknown, params: unknown, requestId?: string) => {
+      requests.push({question, datasets, params, requestId});
       calls.starts++;
       if (options.startError) throw options.startError;
-      return run({ run_id: "r" + calls.starts });
+      return options.startPromise ?? run({ run_id: "r" + calls.starts });
     },
     stop: async () => {
       calls.stop++;
       return run({ status: "stopping" });
     },
-    active: async () => options.activePromise ?? options.active ?? [],
+    active: async (sessionId?: string, requestId?: string) => {
+      activeLookups.push({ sessionId, requestId });
+      if (options.activeError) throw options.activeError;
+      const items = await (options.activePromise ?? options.active ?? []);
+      return sessionId ? items.filter(item => item.session_id === sessionId) : items;
+    },
     snapshot: async () => run({ status: "completed", answer: "done" }),
     subscribe: (snapshot: ChatRunSnapshot, callback: (run: ChatRunSnapshot) => void) => {
       update = callback;
@@ -140,7 +161,7 @@ export function mount(
     },
     "@/hooks/useChatSession": { useChatSession: () => ({ sendFeedback: no }) },
     "@/app/components/WorkspaceProvider": { useWorkspace: () => ({ ready: true }) },
-    "@/hooks/useCurrentUser": { useCurrentUser: () => ({ user: { id: actor } }) },
+    "@/hooks/useCurrentUser": { useCurrentUser: () => ({ user: { id: actor, tenant_id: tenant } }) },
     "@/lib/qaBusinessError": { chatAdmissionNotice },
     "@/lib/chatTurnArtifacts": { turnArtifacts },
     "@/lib/chatRun": { terminalRun, chatRunFailureNotice, chatRunErrorMessageKey },
@@ -152,7 +173,7 @@ export function mount(
       useOrganization: () => ({ organizedDatasets: [], loading: false }),
     },
     "@/hooks/useChatHistory": { useChatHistory: () => ({ history: [], loading: false }) },
-    "@/hooks/useChatSegments": { useChatSegments: () => ({ segments: {}, fetchSegments: no }) },
+    "@/hooks/useChatSegments": { useChatSegments: () => ({ segments: {}, fetchSegments: no, resetSegments: no }) },
     "@/hooks/useVoiceRecorder": {
       useVoiceRecorder: () => ({ startRecording: no, stopRecording: no, cancelRecording: no }),
     },
@@ -161,12 +182,12 @@ export function mount(
       return { active: callActive, exit: () => { callActive = false; }, enter: () => { callActive = true; },
         update: (...args: unknown[]) => voiceUpdates.push(args), interrupt: () => opts.onInterrupt() };
     } },
-    "@/hooks/useSpeechToText": { useSpeechToText: () => ({ transcribe: no }) },
+    "@/hooks/useSpeechToText": { useSpeechToText: () => ({ transcribe: no, cancel: no }) },
     "@/app/chat/hooks/useFileAttachments": {
       useFileAttachments: () => ({
-        attachments: [],
+        attachments: options.attachments ?? [],
         pendingAttachments: [],
-        setAttachments,
+        setAttachments, resetAttachments: no,
         previewFile: null,
         setPreviewFile: no,
         handleFileSelect: no,
@@ -230,7 +251,9 @@ export function mount(
       require: (name: string) =>
         imports[name] ?? { default: name.split("/").pop(), FilePreviewDialog: "FilePreviewDialog" },
       window: {
-        location: { search: options.search ?? "" },
+        location, history: historyApi,
+        dispatchEvent: (event: any) => { announcements.push(event); events[event.type]?.(event); return !event.defaultPrevented; },
+        confirm: () => false,
         addEventListener: (name: string, fn: () => void) => {
           events[name] = fn;
         },
@@ -247,6 +270,7 @@ export function mount(
         getItem: (key: string) => storage.get(key) ?? null,
         removeItem: (key: string) => storage.delete(key),
       },
+      Event, CustomEvent, crypto,
       URLSearchParams,
       requestAnimationFrame: (fn: () => void) => fn(),
       setTimeout: (fn: () => void) => fn(),
@@ -301,6 +325,12 @@ export function mount(
     },
     unmount: () => {
       for (const slot of state) slot?.cleanup?.();
+    },
+    location, announcements,
+    navigate(id: string) {
+      navigateUrl(null, "", "/chat?session_id=" + id);
+      events["ragent:chat-navigate"]?.(new Event("ragent:chat-navigate"));
+      render();
     },
     storage,
   };

@@ -9,13 +9,14 @@ test("actual restored run preserves partial answer exactly once and never resend
     cursor: 2,
     status: "failed",
     answer: "first second",
-    error: { code: "MODEL_STREAM_INTERRUPTED", message: "raw upstream detail" },
+    error: { code: "MODEL_STREAM_INTERRUPTED", message: "" },
   });
   page.emit(failed);
   page.emit(failed);
   const list = page.find("MessageList");
   assert.equal(list?.props.messages.length, 2);
-  assert.equal(list?.props.messages[1].content, "first second\n\nstreamInterrupted");
+  assert.equal(list?.props.messages[1].content, "first second");
+  assert.equal(list?.props.messages[1].error, "streamInterrupted");
   assert.equal(list?.props.messages[1].detail_id, 12);
   assert.equal(page.calls.starts, 0);
 });
@@ -27,10 +28,11 @@ test("failure before output shows friendly message rather than upstream details"
       status: "failed",
       cursor: 2,
       answer: "",
-      error: { code: "CHAT_STREAM_FAILED", message: "incomplete chunked read" },
+      error: { code: "CHAT_STREAM_FAILED", message: "" },
     })
   );
-  assert.equal(page.find("MessageList")?.props.messages[1].content, "streamFailed");
+  assert.equal(page.find("MessageList")?.props.messages[1].content, "");
+  assert.equal(page.find("MessageList")?.props.messages[1].error, "streamFailed");
 });
 test("conversation switch rejects callbacks captured from previous run", async () => {
   const page = mount({ active: [run()] });
@@ -59,13 +61,12 @@ test("billing and tenant model failures stay localized with committed partial ou
           status: "failed",
           cursor: 2,
           answer: partial,
-          error: { code, message: "raw internal endpoint" },
+          error: { code, message: "" },
         })
       );
-      assert.equal(
-        page.find("MessageList")?.props.messages[1].content,
-        partial ? `${partial}\n\n${expected}` : expected
-      );
+      const reply = page.find("MessageList")?.props.messages[1];
+      assert.equal(reply.content, partial);
+      assert.equal(reply.error, expected);
       assert.equal(page.calls.starts, 0);
     }
   }

@@ -9,11 +9,9 @@ import type { KnowledgeWriteConfirmation } from "@/lib/knowledgeWrite";
 import WelcomeView from "@/app/chat/components/WelcomeView";
 import ChatInputComposite from "@/app/chat/components/ChatInputComposite";
 import MessageList from "@/app/chat/components/MessageList";
-import HistoryDialog from "@/app/chat/components/HistoryDialog";
 import ReferencesDialog from "@/app/chat/components/ReferencesDialog";
 import ResourcePreviewPanel from "@/app/chat/components/ResourcePreviewPanel";
 import { FilePreviewDialog } from "@/components/FilePreviewDialog";
-import { useChatHistory } from "@/hooks/useChatHistory";
 import { useChatSegments } from "@/hooks/useChatSegments";
 import { useChatRun, chatRunStorageKey } from "@/hooks/useChatRun";
 import { useStreamingText } from "@/hooks/useStreamingText";
@@ -50,6 +48,21 @@ import {
 
 import { turnArtifacts, type ChatTurnArtifact } from "@/lib/chatTurnArtifacts";
 
+function currentViewUrl(session: string | null) {
+  return session ? `/chat?session_id=${encodeURIComponent(session)}` : "/chat?new=1";
+}
+
+function getTabValue(key: string) {
+  try { return sessionStorage.getItem(key); } catch { return null; }
+}
+
+function saveTabValue(key: string, value: string) {
+  try {
+    if (value) sessionStorage.setItem(key, value);
+    else sessionStorage.removeItem(key);
+  } catch { /* Private browsing or storage quota. The current input remains editable. */ }
+}
+
 function projectToolSteps(steps: ChatRunSnapshot["tool_steps"], updatedAt: string): ToolStep[] {
   return steps.map((step, index) => ({
     id: typeof step.tool_call_id === "string" ? step.tool_call_id : index,
@@ -64,7 +77,18 @@ function projectToolSteps(steps: ChatRunSnapshot["tool_steps"], updatedAt: strin
   }));
 }
 
+interface Submission {
+  id: string;
+  session: string | null;
+  scope: string;
+  question: string;
+  attachments: Attachment[];
+  datasets: string[];
+  params: Record<string, unknown>;
+}
+
 interface Message {
+  submissionId?: string;
   appId?: number | null;
   toolSteps?: ToolStep[];
   skillArtifacts?: ChatTurnArtifact[];
@@ -110,13 +134,37 @@ export default function ChatPage() {
 
   const { datasets } = useDatasets();
   const { organizedDatasets, loading: orgLoading } = useOrganization();
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const { history: historySummaries, loading: historyLoading } = useChatHistory(historyOpen, 50);
-  const { segments, segmentsLoading, fetchSegments } = useChatSegments();
+  const { segments, segmentsLoading, fetchSegments, resetSegments } = useChatSegments();
 
   // Local state
   const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState("");
+  const [capacityFailures, setCapacityFailures] = useState<Submission[]>([]);
+  const [input, showInput] = useState("");
+  const selectedSession = useRef<string | null>(null);
+  const lastDraft = useRef("");
+  const scope = `ragent:chat-view:${user?.id}:${workspace.enabled ? workspace.tenant?.id : user?.tenant_id}`;
+  const draftKey = (session: string | null) => `${scope}:draft:${session ?? "new"}`;
+  function displayDraft(value: string) {
+    lastDraft.current = value;
+    showInput(value);
+  }
+  function setInput(next: string | ((previous: string) => string)) {
+    const value = typeof next === "function" ? next(lastDraft.current) : next;
+    saveTabValue(draftKey(selectedSession.current), value);
+    displayDraft(value);
+  }
+  function selectView(session: string | null) {
+    selectedSession.current = session;
+    saveTabValue(scope, session ?? "new");
+    displayDraft(getTabValue(draftKey(session)) ?? "");
+    window.dispatchEvent(new CustomEvent("ragent:chat-session-changed", { detail: { sessionId: session } }));
+  }
+  function moveNewDraft(session: string) {
+    const draft = getTabValue(draftKey(null));
+    if (!draft) return;
+    saveTabValue(draftKey(session), draft);
+    saveTabValue(draftKey(null), "");
+  }
   const [loading, setLoading] = useState(false);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const conversationVersion = useRef(0);
@@ -145,6 +193,7 @@ export default function ChatPage() {
   const {
     attachments,
     pendingAttachments,
+    resetAttachments,
     setAttachments,
     uploading,
     fileInputRef,
@@ -183,24 +232,29 @@ export default function ChatPage() {
     setStreamingMessage("");
     setToolSteps([]);
     setChatId(null);
-    setAttachments([]);
-    setInput("");
+    resetAttachments();
+    setPreviewFile(null);
+    setPreviewResource(null);
+    setCapacityFailures([]);
+    selectedSession.current = null;
+    displayDraft("");
     setKnowledgeWrites([]);
     setLoading(false);
+    setLoadingHistorySession(false);
     setIsStreaming(false);
-    // Identity changes intentionally clear the entire view even if setters are stable.
-  }, [operationTenantId, user?.id, detach, setChatId, setAttachments]);
+    return () => {
+      conversationVersion.current++;
+      selectedSession.current = null;
+    };
+  }, [operationTenantId, user?.id, detach, setChatId, resetAttachments, setPreviewFile]);
 
   const visibleStreamingMessage = useStreamingText(
     streamingMessage,
     isStreaming,
     runRef.current?.run_id ?? null
   );
-  const { messagesContainerRef, messagesEndRef, scrollToBottom } = useMessageScroll(
-    messages,
-    isStreaming,
-    visibleStreamingMessage
-  );
+  const { messagesContainerRef, messagesEndRef, scrollToBottom, showJumpToLatest } =
+    useMessageScroll(selectedSession.current ? `${scope}:scroll:${selectedSession.current}` : null);
 
   const admissionPending = useRef(false);
   const voiceTurn = useRef<{ run: string | null; interrupted: boolean } | null>(null);
@@ -264,7 +318,7 @@ export default function ChatPage() {
   // Voice input
   const voiceMaxSeconds = 15;
 
-  const { status: sttStatus, transcribe } = useSpeechToText({
+  const { status: sttStatus, transcribe, cancel: cancelTranscription } = useSpeechToText({
     onResult: (text) => {
       setInput((prev) => (prev ? prev + " " + text : text));
     },
@@ -329,46 +383,46 @@ export default function ChatPage() {
     };
   }, [focusInput, detach]);
 
-  // Start new conversation
-  const startNewConversation = useCallback(() => {
-    exitCall();
+  // Detach the displayed run; it continues on the server. Invalidate callbacks before
+  // releasing voice resources so leaving the call cannot stop the background turn.
+  function resetConversationView() {
+    conversationVersion.current += 1;
     voiceTurn.current = null;
+    exitCall();
     boundary.current = null;
     admissionPending.current = false;
-    setKnowledgeWrites([]);
-    conversationVersion.current += 1;
     detach();
+    cancelRecording();
+    cancelTranscription();
+    resetAttachments();
+    resetSegments();
+    setPreviewFile(null);
+    setPreviewResource(null);
+    setKnowledgeWrites([]);
     setLoading(false);
     setLoadingHistorySession(false);
-    setHistoryOpen(false);
     setReferencesDialogOpen(false);
     setCurrentMessageIndex(-1);
-    setPreviewFile(null);
-    cancelRecording();
     setMessages([]);
-    setInput("");
-    setAttachments([]);
     setStreamingMessage("");
     setIsStreaming(false);
     setToolSteps([]);
-    setPreviewResource(null);
     pendingRestoredApp.current = null;
     runRef.current = null;
     setRunStatus(null);
+    setStopPending(false);
     setStopFailed(false);
     setChatId(null);
-    try {
-      sessionStorage.removeItem(chatRunStorageKey());
-      localStorage.removeItem(chatRunStorageKey());
-      sessionStorage.removeItem(`${chatRunStorageKey()}:pending`);
-    } catch {}
-    requestAnimationFrame(focusInput);
-  }, [setChatId, setAttachments, setPreviewFile, cancelRecording, focusInput, detach, exitCall]);
+  }
 
-  useEffect(() => {
-    window.addEventListener("ragent:new-conversation", startNewConversation);
-    return () => window.removeEventListener("ragent:new-conversation", startNewConversation);
-  }, [startNewConversation]);
+  function startNewConversation(push = true) {
+    resetConversationView();
+    selectView(null);
+    if (push && window.location.search !== "?new=1") window.history.pushState({ ragentChatScope: scope }, "", currentViewUrl(null));
+    else window.history.replaceState({ ragentChatScope: scope }, "", currentViewUrl(null));
+    saveTabValue(`${chatRunStorageKey()}:pending`, "");
+    requestAnimationFrame(focusInput);
+  }
 
   const attachRun = (run: ChatRunSnapshot, version: number) => {
     const isCurrent = () => version === conversationVersion.current;
@@ -376,7 +430,16 @@ export default function ChatPage() {
       run,
       (next) => {
         if (!isCurrent()) return;
+        const previous = runRef.current;
         runRef.current = next;
+        if (selectedSession.current !== next.session_id) {
+          if (!selectedSession.current) moveNewDraft(next.session_id);
+          selectView(next.session_id);
+          window.history.replaceState({ ragentChatScope: scope }, "", currentViewUrl(next.session_id));
+        }
+        if (!previous || terminalRun(previous.status) !== terminalRun(next.status)) {
+          window.dispatchEvent(new CustomEvent("ragent:chat-history-refresh", { detail: { runId: next.run_id, sessionId: next.session_id, status: next.status } }));
+        }
         setRunStatus(next.status);
         setStreamingAppId(next.app_id);
         setChatId(next.session_id);
@@ -474,10 +537,12 @@ export default function ChatPage() {
     } else if (!loading) return sendQuestion(input, false);
   };
 
-  async function sendQuestion(value: string, voice: boolean) {
+  async function sendQuestion(value: string, voice: boolean, retry?: Submission) {
     if (admissionPending.current || uploading || loadingHistorySession || !value.trim()) return;
     if (!workspace.ready || !user?.id || !operationTenantId) return;
+    if (retry && (loading || retry.scope !== scope || retry.session !== selectedSession.current)) return;
     const version = ++conversationVersion.current;
+    const requestScope = chatRunStorageKey();
     const question = value.trim();
     admissionPending.current = true;
     setStreamingAppId(selectedAppId ? Number(selectedAppId) : null);
@@ -485,13 +550,31 @@ export default function ChatPage() {
     voiceTurn.current = turn;
     setStreamingVoice(voice);
     const heard = boundary.current;
-    const uploaded = [...attachments];
+    const uploaded = retry?.attachments ?? [...attachments];
+    const params: Record<string, unknown> = {
+      enableWebSearch,
+      ...(voice ? { interaction_mode: "voice" } : {}),
+      ...(heard ? { previous_voice_turn: heard } : {}),
+      attachments: uploaded.length ? uploaded : undefined,
+    };
+    const datasets = selectedAppId ? appDatasetIds : selectedDatasetIds;
+    if (selectedAppId) {
+      params.app_id = Number(selectedAppId);
+      params.datasetId = optionalDatasetSelections.size ? Array.from(optionalDatasetSelections) : undefined;
+    } else if (selectedDatasetIds.length) params.datasetId = selectedDatasetIds;
+    const submission = retry ?? {
+      id: crypto.randomUUID(), scope, session: selectedSession.current, question, attachments: uploaded,
+      datasets, params,
+    };
+    if (retry) setCapacityFailures(previous => previous.filter(item => item.id !== retry.id));
     setMessages((previous) => [
       ...previous,
-      { role: "user", content: question, attachments: uploaded },
+      { role: "user", content: question, attachments: uploaded, submissionId: submission.id },
     ]);
-    if (!voice) setInput("");
-    setAttachments([]);
+    if (!retry) {
+      if (!voice) setInput("");
+      setAttachments([]);
+    }
     setKnowledgeWrites([]);
     setStopFailed(false);
     setLoading(true);
@@ -499,21 +582,19 @@ export default function ChatPage() {
     setStreamingMessage("");
     setToolSteps([]);
     try {
-      const params: Record<string, unknown> = {
-        enableWebSearch,
-        ...(voice ? { interaction_mode: "voice" } : {}),
-        ...(heard ? { previous_voice_turn: heard } : {}),
-        attachments: uploaded.length ? uploaded : undefined,
-      };
-      const datasets = selectedAppId ? appDatasetIds : selectedDatasetIds;
-      if (selectedAppId) {
-        params.app_id = Number(selectedAppId);
-        params.datasetId = optionalDatasetSelections.size
-          ? Array.from(optionalDatasetSelections)
-          : undefined;
-      } else if (selectedDatasetIds.length) params.datasetId = selectedDatasetIds;
-      const run = await start(question, datasets, params);
-      if (version !== conversationVersion.current) return;
+      if (!submission.session) {
+        window.history.replaceState({ ragentChatScope: scope, pendingNewRequest: submission.id }, "", currentViewUrl(null));
+      }
+      const run = await start(question, submission.datasets, submission.params, submission.id);
+      if (version !== conversationVersion.current) {
+        // The user may have reopened this session before its POST was acknowledged.
+        if (requestScope === chatRunStorageKey() && selectedSession.current === run.session_id &&
+            !admissionPending.current && !runRef.current) {
+          void loadHistoryRef.current(run.session_id, run);
+        }
+        window.dispatchEvent(new CustomEvent("ragent:chat-history-refresh", { detail: { runId: run.run_id, sessionId: run.session_id, status: run.status } }));
+        return;
+      }
       admissionPending.current = false;
       if (heard === boundary.current) boundary.current = null;
       if (turn) turn.run = run.run_id;
@@ -523,6 +604,16 @@ export default function ChatPage() {
         if (!terminalRun(run.status)) void handleStop();
       }
     } catch (error) {
+      const response = (error as { response?: { status: number; data?: { detail?: { code?: string } } } } | null)?.response;
+      const atCapacity = !voice && response?.status === 503 && response.data?.detail?.code === "CREDIT_OWNER_CAPACITY";
+      // A definitive admission refusal did not create a new session.
+      if ((atCapacity || (response && response.status >= 400 && response.status < 500)) &&
+          window.history.state?.pendingNewRequest === submission.id) {
+        window.history.replaceState({ ragentChatScope: scope }, "", currentViewUrl(null));
+      }
+      if (atCapacity && requestScope === chatRunStorageKey()) {
+        setCapacityFailures(previous => [...previous.filter(item => item.id !== submission.id), submission]);
+      }
       if (version !== conversationVersion.current) return;
       admissionPending.current = false;
       queueMicrotask(() => deliverRef.current());
@@ -530,7 +621,9 @@ export default function ChatPage() {
       setLoading(false);
       setIsStreaming(false);
       const message = chatAdmissionNotice(error, t);
-      if (message) {
+      if (atCapacity) {
+        setMessages(previous => previous.filter(item => item.submissionId !== submission.id));
+      } else if (message) {
         setMessages(previous => [...previous, { role: "assistant", content: "", error: message }]);
       } else {
         toast.error(t("runStartFailed"));
@@ -569,25 +662,20 @@ export default function ChatPage() {
 
   // Load history session
   const loadHistorySession = async (sessionId: number | string, restoredRun?: ChatRunSnapshot) => {
-    exitCall();
-    voiceTurn.current = null;
-    boundary.current = null;
-    admissionPending.current = false;
-    setKnowledgeWrites([]);
-    const version = ++conversationVersion.current;
+    resetConversationView();
+    selectView(String(sessionId));
+    const version = conversationVersion.current;
     const isCurrent = () => version === conversationVersion.current;
-    detach();
-    setLoading(false);
-    setIsStreaming(false);
-    setStreamingMessage("");
-    setToolSteps([]);
-    pendingRestoredApp.current = null;
-    runRef.current = null;
-    setRunStatus(null);
-    setStopFailed(false);
     setLoadingHistorySession(true);
     try {
-      const response = await axios.get(`/api/chat/sessions/${sessionId}/details`);
+      // Look up the live turn first. If it just completed, the following details
+      // request will include its final answer; otherwise subscription replays it.
+      const running = restoredRun ?? (await active(String(sessionId)).catch(() => {
+        if (isCurrent()) toast.error(t("runRestoreFailed"));
+        return [];
+      }))[0];
+      if (!isCurrent()) return;
+      const response = await axios.get(`/api/chat/sessions/${encodeURIComponent(sessionId)}/details`);
       if (!isCurrent()) return;
       const sessionData = response.data;
 
@@ -613,7 +701,7 @@ export default function ChatPage() {
             formattedReference = refObjects.length === 1 ? refObjects[0] : refObjects;
           }
 
-          if (restoredRun?.detail_id === detail.id) continue;
+          if (running?.detail_id === detail.id) continue;
           historyMessages.push({
             role: "assistant",
             appId: detail.appId === undefined ? sessionData.appId : detail.appId,
@@ -647,18 +735,13 @@ export default function ChatPage() {
       }
 
       setMessages(historyMessages);
-      setPreviewResource(null);
-      setHistoryOpen(false);
       setChatId(String(sessionId));
-      const running = restoredRun ?? (await active(String(sessionId)))[0];
-      if (!isCurrent()) return;
+      window.history.replaceState({ ragentChatScope: scope }, "", currentViewUrl(String(sessionId)));
       if (running) attachRun(running, version);
-
-      setTimeout(() => {
-        if (isCurrent()) scrollToBottom(true);
-      }, 100);
     } catch (error: any) {
       if (!isCurrent()) return;
+      selectView(null);
+      window.history.replaceState({ ragentChatScope: scope }, "", currentViewUrl(null));
       console.error("Load history session failed:", error);
       alert(`${t("loadHistoryFailed")}: ${error.response?.data?.error || error.message}`);
     } finally {
@@ -676,6 +759,38 @@ export default function ChatPage() {
 
   const loadHistoryRef = useRef(loadHistorySession);
   loadHistoryRef.current = loadHistorySession;
+  const newViewRef = useRef(startNewConversation);
+  newViewRef.current = startNewConversation;
+  const canNavigate = useRef<() => boolean>(() => true);
+  canNavigate.current = () => !(call.active || call.preparing || voiceStatus === "recording" ||
+    sttStatus === "processing" || sttStatus === "uploading") || window.confirm(t("confirmLeaveVoice"));
+
+  useEffect(() => {
+    const navigate = (event: Event) => {
+      if (window.location.pathname !== "/chat") return;
+      const id = new URLSearchParams(window.location.search).get("session_id");
+      if (id === selectedSession.current && !admissionPending.current && !loadingHistorySession) return;
+      if (event.type === "popstate" && !canNavigate.current()) {
+        window.history.pushState(null, "", currentViewUrl(selectedSession.current));
+        return;
+      }
+      if (id && /^\d+$/.test(id)) void loadHistoryRef.current(id);
+      else newViewRef.current(false);
+    };
+    const before = (event: Event) => { if (!canNavigate.current()) event.preventDefault(); };
+    const create = () => newViewRef.current();
+    window.addEventListener("popstate", navigate);
+    window.addEventListener("ragent:chat-navigate", navigate);
+    window.addEventListener("ragent:new-conversation", create);
+    window.addEventListener("ragent:before-chat-navigation", before);
+    return () => {
+      window.removeEventListener("popstate", navigate);
+      window.removeEventListener("ragent:chat-navigate", navigate);
+      window.removeEventListener("ragent:new-conversation", create);
+      window.removeEventListener("ragent:before-chat-navigation", before);
+    };
+  }, [loadingHistorySession]);
+
   const restoreErrorRef = useRef("");
   restoreErrorRef.current = t("runRestoreFailed");
   useEffect(() => {
@@ -688,7 +803,29 @@ export default function ChatPage() {
     const valid = () => !cancelled && version === conversationVersion.current;
     void (async () => {
       try {
-        const explicit = new URLSearchParams(window.location.search).get("session_id");
+        const search = new URLSearchParams(window.location.search);
+        if (window.history.state?.ragentChatScope && window.history.state.ragentChatScope !== scope) {
+          window.history.replaceState(null, "", "/chat");
+          search.delete("session_id");
+          search.delete("new");
+        }
+        const explicit = search.get("session_id");
+        const lastView = getTabValue(scope);
+        const pendingNew = window.history.state?.ragentChatScope === scope
+          ? window.history.state.pendingNewRequest : undefined;
+        if (!explicit && typeof pendingNew === "string" && search.get("new") === "1") {
+          selectView(null);
+          const [admitted] = await active(undefined, pendingNew);
+          if (!valid() || !admitted) return;
+          moveNewDraft(admitted.session_id);
+          await loadHistoryRef.current(admitted.session_id, admitted);
+          return;
+        }
+        if (!explicit && (search.get("new") === "1" ||
+            (lastView === "new" && !getTabValue(`${chatRunStorageKey()}:pending`)))) {
+          selectView(null);
+          return;
+        }
         let remembered: { run_id?: string; session_id?: string } = {};
         let pending: string | null = null;
         try {
@@ -699,10 +836,12 @@ export default function ChatPage() {
           );
           pending = sessionStorage.getItem(`${chatRunStorageKey()}:pending`);
         } catch {}
-        if (explicit) {
-          if (valid()) await loadHistoryRef.current(explicit);
+        const wanted = explicit ?? (search.get("new") !== "1" ? lastView : null);
+        if (wanted && /^\d+$/.test(wanted)) {
+          if (valid()) await loadHistoryRef.current(wanted);
           return;
         }
+        displayDraft(getTabValue(draftKey(null)) ?? "");
         const runs = await active(undefined, pending ?? undefined);
         if (!valid()) return;
         if (runs[0]) {
@@ -749,7 +888,6 @@ export default function ChatPage() {
     onFileDrop: handleFileDrop,
     onRemoveAttachment: removeAttachment,
     fileInputRef,
-    onHistoryOpen: () => setHistoryOpen(true),
     apps,
     appsLoading,
     selectedAppId,
@@ -773,7 +911,14 @@ export default function ChatPage() {
     onVoiceCancel: cancelRecording,
   };
 
-  const showWelcomeView = messages.length === 0;
+  const failuresHere = capacityFailures.filter(item => item.scope === scope && item.session === selectedSession.current);
+  const visibleMessages = failuresHere.length ? [
+    ...messages,
+    ...failuresHere.map(item => ({
+      role: "user" as const, content: item.question, attachments: item.attachments, retryId: item.id,
+    })),
+  ] : messages;
+  const showWelcomeView = visibleMessages.length === 0;
 
   return (
     <>
@@ -799,7 +944,9 @@ export default function ChatPage() {
               )}
             </div>
           )}
-        {call.active ? (
+        {loadingHistorySession ? (
+          <div role="status" className="flex h-full items-center justify-center text-muted-foreground">{t("loadingHistory")}</div>
+        ) : call.active ? (
           <VoiceConversationPanel voice={{ ...call, exit: exitCall }} busy={loading || isStreaming}
             input={input} setInput={setInput} send={handleSend}
             confirmations={knowledgeWrites.map(selection => <KnowledgeWriteCard key={selection.request_id} selection={selection} />)} />
@@ -811,7 +958,12 @@ export default function ChatPage() {
               <MessageList
                 apps={apps}
                 streamingAppId={streamingAppId}
-                messages={messages}
+                messages={visibleMessages}
+                onRetryAdmission={id => {
+                  const retry = failuresHere.find(item => item.id === id);
+                  if (retry) return sendQuestion(retry.question, false, retry);
+                }}
+                retryDisabled={loading || uploading}
                 streamingVoice={streamingVoice}
                 streamingMessage={visibleStreamingMessage}
                 isStreaming={isStreaming}
@@ -845,6 +997,11 @@ export default function ChatPage() {
                 messagesEndRef={messagesEndRef}
               />
 
+              {showJumpToLatest && (
+                <button type="button" className="my-1 self-center rounded-full border bg-background px-3 py-1 text-xs shadow-sm hover:bg-muted" onClick={scrollToBottom}>
+                  ↓ {t("jumpToLatest")}
+                </button>
+              )}
               <div
                 className="flex-shrink-0"
                 style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
@@ -866,15 +1023,6 @@ export default function ChatPage() {
         file={previewFile}
         open={!!previewFile}
         onOpenChange={(v) => !v && setPreviewFile(null)}
-      />
-
-      <HistoryDialog
-        open={historyOpen}
-        onOpenChange={setHistoryOpen}
-        historySummaries={historySummaries}
-        historyLoading={historyLoading}
-        loadingHistorySession={loadingHistorySession}
-        onLoadSession={loadHistorySession}
       />
 
       <ReferencesDialog

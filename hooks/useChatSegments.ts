@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useRef, useCallback } from "react";
 import axios from "@/lib/axios";
 
 export interface Segment {
@@ -17,6 +17,13 @@ export const useChatSegments = () => {
   const [segments, setSegments] = useState<{ [key: number]: Segment[] }>({});
   const [segmentsLoading, setSegmentsLoading] = useState<{ [key: number]: boolean }>({});
 
+  const generation = useRef(0);
+  const resetSegments = useCallback(() => {
+    generation.current++;
+    setSegments({});
+    setSegmentsLoading({});
+  }, []);
+
   // 获取指定消息的段落内容
   const fetchSegments = useCallback(
     async (segmentIds: number[], messageIndex: number) => {
@@ -25,16 +32,18 @@ export const useChatSegments = () => {
       // 如果已经加载过，直接返回
       if (segments[messageIndex]) return;
 
+      const view = generation.current;
       setSegmentsLoading((prev) => ({ ...prev, [messageIndex]: true }));
       try {
         const res = await axios.post("/api/knowledge/segments/by-ids", {
           segment_ids: segmentIds,
         });
+        if (view !== generation.current) return;
         setSegments((prev) => ({ ...prev, [messageIndex]: res.data.segments }));
       } catch (error) {
         console.error("获取引用内容失败:", error);
       } finally {
-        setSegmentsLoading((prev) => ({ ...prev, [messageIndex]: false }));
+        if (view === generation.current) setSegmentsLoading((prev) => ({ ...prev, [messageIndex]: false }));
       }
     },
     [segments]
@@ -44,5 +53,6 @@ export const useChatSegments = () => {
     segments,
     segmentsLoading,
     fetchSegments,
+    resetSegments,
   };
 };

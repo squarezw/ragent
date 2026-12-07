@@ -1,5 +1,5 @@
 import { downloadChatLink } from "@/lib/chatResourcePreview";
-import { useRef, useState } from "react";
+import { useRef, useState, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import axios from "@/lib/axios";
 import { isCookieAuthMode } from "@/lib/browserAuthMode";
@@ -44,7 +44,17 @@ export function useFileAttachments() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [previewFile, setPreviewFile] = useState<any>(null);
 
+  const view = useRef(0);
+  const resetAttachments = useCallback(() => {
+    view.current++;
+    uploadingCountRef.current = 0;
+    setUploading(false);
+    setAttachments([]);
+    setPendingAttachments([]);
+  }, []);
+
   const handleFileUpload = async (file: File) => {
+    const generation = view.current;
     const workspaceUpload = getWorkspaceSnapshot().enabled ? beginWorkspaceRequest(true) : null;
     const id = ++uploadIdRef.current;
     setPendingAttachments((prev) => [...prev, { id, filename: file.name, type: file.type }]);
@@ -91,18 +101,19 @@ export function useFileAttachments() {
         uploadReceipt,
       };
 
-      setAttachments((prev) => [...prev, newAttachment]);
+      if (generation === view.current) setAttachments((prev) => [...prev, newAttachment]);
     } catch (error: any) {
+      if (generation !== view.current) return;
       console.error("File upload failed:", error);
       alert(
         `${t("fileUploadFailed", { name: file.name })}: ${error.response?.data?.error || error.message}`
       );
     } finally {
       workspaceUpload?.finish();
-      setPendingAttachments((prev) => prev.filter((attachment) => attachment.id !== id));
-      uploadingCountRef.current -= 1;
-      if (uploadingCountRef.current === 0) {
-        setUploading(false);
+      if (generation === view.current) {
+        setPendingAttachments((prev) => prev.filter((attachment) => attachment.id !== id));
+        uploadingCountRef.current -= 1;
+        if (uploadingCountRef.current === 0) setUploading(false);
       }
     }
   };
@@ -159,6 +170,7 @@ export function useFileAttachments() {
   return {
     attachments,
     pendingAttachments,
+    resetAttachments,
     setAttachments,
     uploading,
     fileInputRef,

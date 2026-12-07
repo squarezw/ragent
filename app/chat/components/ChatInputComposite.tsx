@@ -6,7 +6,6 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Plus,
-  History,
   ArrowUp,
   X,
   FileText,
@@ -52,7 +51,6 @@ interface ChatInputCompositeProps {
   onFileDrop: (files: File[]) => void;
   onRemoveAttachment: (index: number) => void;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
-  onHistoryOpen: () => void;
   placeholder?: string;
   // Dataset selection
   apps: App[];
@@ -110,7 +108,6 @@ export default function ChatInputComposite({
   onFileDrop,
   onRemoveAttachment,
   fileInputRef,
-  onHistoryOpen,
   placeholder,
   apps,
   appsLoading,
@@ -296,7 +293,7 @@ export default function ChatInputComposite({
 
       {/* Action bar */}
       <div className={styles.toolbar}>
-        {/* Left side: attachment + history */}
+        {/* Attachment picker */}
         <input
           ref={fileInputRef}
           type="file"
@@ -326,25 +323,6 @@ export default function ChatInputComposite({
             </TooltipTrigger>
             <TooltipContent>
               <p>{t("uploadAttachment")}</p>
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-
-        <TooltipProvider delayDuration={100}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={onHistoryOpen}
-                disabled={loading || isStreaming}
-                className="h-8 w-8 rounded-lg"
-              >
-                <History className="w-4 h-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>{t("historyRecords")}</p>
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>

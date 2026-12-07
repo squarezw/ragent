@@ -7,9 +7,83 @@ import { CheckCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { checkSuperAdmin } from "@/lib/clientPermissions";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
+import useSWR from "swr";
+import { isAxiosError } from "axios";
 import axios from "@/lib/axios";
+
+type ChatConcurrency = { total: number; users: { id: number; name: string; count: number }[] };
+
+function ChatConcurrencyCard() {
+  const t = useTranslations("monitoring");
+  const tc = useTranslations("common");
+  const { ready, tenant } = useWorkspace();
+  const locale = useLocale();
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => setExpanded(false), [tenant?.id]);
+  const { data, error } = useSWR<(ChatConcurrency & { updatedAt: number }) | null>(
+    ready && tenant ? ["/api/monitoring/chat-concurrency", tenant.id] : null,
+    async ([url, tenantId]: [string, number]) => {
+      try {
+        const response = await axios.get<ChatConcurrency>(url, {
+          headers: { "X-Workspace-Tenant-ID": tenantId },
+          suppressErrorToast: true,
+        });
+        return { ...response.data, updatedAt: Date.now() };
+      } catch (error) {
+        // Replace cached names when access is revoked, including during subsequent outages.
+        if (isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0)) return null;
+        throw error;
+      }
+    },
+    { refreshInterval: 5000 }
+  );
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("concurrentChats")}</CardTitle>
+        <CardDescription>
+          {t("concurrencyScope")}
+          {data && <> · {t("lastUpdated", { time: new Date(data.updatedAt).toLocaleTimeString(locale, { hour12: false }) })}</>}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {data === null || (error && !data) || (ready && !tenant) ? <p>{t("concurrencyUnavailable")}</p> : !data ? <p>{tc("loading")}</p> : (
+          <>
+            <p className="text-2xl font-semibold tabular-nums">
+              {t("concurrencySummary", { sessions: data.total, users: data.users.length })}
+            </p>
+            {error && <p role="status" className="mt-1 text-sm text-warning">{t("refreshRetry")}</p>}
+            {data.users.length ? (
+              <div className="mt-4 max-h-64 overflow-auto">
+                <table className="w-full text-sm">
+                  <caption className="sr-only">{t("concurrencyRanking")}</caption>
+                  <thead><tr className="text-muted-foreground">
+                    <th scope="col" className="text-left">{t("concurrencyRanking")}</th>
+                    <th scope="col" className="text-right">{t("sessionCount")}</th>
+                  </tr></thead>
+                  <tbody>{(expanded ? data.users : data.users.slice(0, 5)).map((user, index) => (
+                    <tr key={user.id} className="border-t">
+                      <td className="break-all py-2">{index + 1}. {user.name}</td>
+                      <td className="text-right tabular-nums">{user.count}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            ) : <p className="mt-2 text-sm text-muted-foreground">{t("noConcurrentChats")}</p>}
+            {data.users.length > 5 && (
+              <button type="button" aria-expanded={expanded} className="mt-2 text-sm text-primary hover:underline"
+                onClick={() => setExpanded(!expanded)}>
+                {expanded ? t("collapseRanking") : t("expandRanking", { count: data.users.length })}
+              </button>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 function ErrorLogCard() {
   const workspace = useWorkspace();
@@ -408,6 +482,7 @@ export default function MonitoringPage() {
       </Card>
 
       <ErrorLogCard />
+      <ChatConcurrencyCard />
     </div>
   );
 }

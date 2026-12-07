@@ -1,92 +1,74 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 
-export function useMessageScroll(messages: any[], isStreaming: boolean, streamingMessage: string) {
-  const messagesContainerRef = useRef<HTMLDivElement>(null);
+// A missing bookmark means follow the latest reply. Numeric bookmarks represent
+// readers who deliberately scrolled up, including readers at the very top (0).
+export function useMessageScroll(bookmarkKey: string | null) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const isNearBottomRef = useRef(true);
-  const userScrolledAwayRef = useRef(false);
-  const lastScrollHeightRef = useRef(0);
+  const following = useRef(true);
+  const appliedTop = useRef(0);
+  const pendingTop = useRef<number | null>(null);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
 
-  // 检查用户是否在底部附近
-  const checkIfNearBottom = useCallback(() => {
-    if (!messagesContainerRef.current) return false;
-    const container = messagesContainerRef.current;
-    const threshold = 50;
-    const distanceFromBottom =
-      container.scrollHeight - container.scrollTop - container.clientHeight;
-    return distanceFromBottom <= threshold;
-  }, []);
-
-  // 自动滚动到底部
-  const scrollToBottom = useCallback((force = false) => {
-    if (messagesContainerRef.current) {
-      if (!force && userScrolledAwayRef.current) {
-        return;
-      }
-      messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+  const scrollToBottom = useCallback(() => {
+    pendingTop.current = null;
+    following.current = true;
+    setShowJumpToLatest(false);
+    const container = containerRef.current;
+    if (container) {
+      container.scrollTop = container.scrollHeight;
+      appliedTop.current = container.scrollTop;
     }
   }, []);
 
-  // 监听滚动事件
-  useEffect(() => {
-    const container = messagesContainerRef.current;
+  const messagesContainerRef = useCallback((container: HTMLDivElement | null) => {
     if (!container) return;
+    containerRef.current = container;
+    let top: number | null = null;
+    try {
+      const value = bookmarkKey ? sessionStorage.getItem(bookmarkKey) : null;
+      if (value !== null && Number.isFinite(Number(value)) && Number(value) >= 0) top = Number(value);
+    } catch { /* Tab storage can be unavailable. */ }
 
-    const handleScroll = () => {
-      const isNearBottom = checkIfNearBottom();
-
-      if (isNearBottom) {
-        userScrolledAwayRef.current = false;
-        isNearBottomRef.current = true;
-      } else {
-        isNearBottomRef.current = false;
-        if (isStreaming) {
-          userScrolledAwayRef.current = true;
-        }
+    following.current = top === null;
+    pendingTop.current = top;
+    setShowJumpToLatest(!following.current);
+    const applyPosition = () => {
+      if (following.current) {
+        container.scrollTop = container.scrollHeight;
+        appliedTop.current = container.scrollTop;
+      } else if (pendingTop.current !== null) {
+        // History can mount before the live answer has finished rendering.
+        container.scrollTop = pendingTop.current;
+        appliedTop.current = container.scrollTop;
+        if (Math.abs(appliedTop.current - pendingTop.current) < 1) pendingTop.current = null;
       }
     };
-
-    container.addEventListener("scroll", handleScroll, { passive: true });
-    isNearBottomRef.current = checkIfNearBottom();
+    applyPosition();
+    const readPosition = () => {
+      if ((following.current || pendingTop.current !== null) && Math.abs(container.scrollTop - appliedTop.current) < 1) return;
+      pendingTop.current = null;
+      following.current = container.scrollHeight - container.scrollTop - container.clientHeight <= 50;
+      top = following.current ? null : container.scrollTop;
+      setShowJumpToLatest(!following.current);
+    };
+    container.addEventListener("scroll", readPosition, { passive: true });
+    // Also follow layout changes from images, tools and the growing composer.
+    const observer = new ResizeObserver(applyPosition);
+    observer.observe(container);
+    if (container.firstElementChild) observer.observe(container.firstElementChild);
 
     return () => {
-      container.removeEventListener("scroll", handleScroll);
+      observer.disconnect();
+      container.removeEventListener("scroll", readPosition);
+      containerRef.current = null;
+      if (!bookmarkKey) return;
+      try {
+        if (following.current || top === null) sessionStorage.removeItem(bookmarkKey);
+        else sessionStorage.setItem(bookmarkKey, String(top));
+      } catch { /* Tab storage can be unavailable. */ }
     };
-  }, [checkIfNearBottom, isStreaming]);
+  }, [bookmarkKey]);
 
-  // 当消息更新时自动滚动
-  useLayoutEffect(() => {
-    if (!userScrolledAwayRef.current) {
-      scrollToBottom();
-    }
-  }, [messages, scrollToBottom]);
-
-  // 流式响应时：保持用户滚动位置或自动滚动
-  useLayoutEffect(() => {
-    if (isStreaming && streamingMessage) {
-      const container = messagesContainerRef.current;
-      if (!container) return;
-
-      if (!userScrolledAwayRef.current) {
-        scrollToBottom();
-      }
-
-      lastScrollHeightRef.current = container.scrollHeight;
-    }
-  }, [streamingMessage, isStreaming, scrollToBottom]);
-
-  // 当流式响应开始时滚动到底部
-  useEffect(() => {
-    if (isStreaming) {
-      userScrolledAwayRef.current = false;
-      lastScrollHeightRef.current = messagesContainerRef.current?.scrollHeight || 0;
-      scrollToBottom(true);
-    }
-  }, [isStreaming, scrollToBottom]);
-
-  return {
-    messagesContainerRef,
-    messagesEndRef,
-    scrollToBottom,
-  };
+  return { messagesContainerRef, messagesEndRef, scrollToBottom, showJumpToLatest };
 }
