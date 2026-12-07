@@ -26,8 +26,8 @@
   border-radius: 50%;
   background-color: hsl(var(--primary));
 }
-.running { flex: none; animation: pulse 1.5s ease-in-out infinite; }
-@keyframes pulse { 50% { opacity: .4; } }
+.running { flex: none; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .row[data-completed="true"]:is(:hover, :focus-visible) .clip[data-overflow="true"] {
     mask-image: none;

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { LoaderCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { SidebarMenuSub, SidebarMenuSubItem, useSidebar } from "@/components/ui/sidebar";
 import { useChatHistory } from "@/hooks/useChatHistory";
@@ -86,10 +87,10 @@ export default function ChatSessionSidebar() {
               <span className={styles.clip} ref={observeTitle}>
                 <span data-session-title className={styles.title}>{item.summary || t("newConversation")}</span>
               </span>
-              {item.running && <span className={styles.running}>
-                <span className="sr-only">{t("sessionRunning")}</span>
-                <span aria-hidden="true">···</span>
-              </span>}
+              {item.running && (
+                <LoaderCircle className={styles.running} size={14} role="img"
+                  aria-hidden={false} aria-label={t("sessionRunning")} />
+              )}
               {!item.running && selected !== id && unreadIds.has(item.id) && (
                 <span className={styles.unread} role="img" aria-label={t("sessionUnread")} />
               )}
