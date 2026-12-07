@@ -1,0 +1,18 @@
+.question {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: .25rem;
+}
+
+.copy {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 1.75rem;
+  height: 1.75rem;
+}
+
+@media (hover: hover) {
+  .copy { opacity: 0; pointer-events: none; }
+  .question:hover .copy, .question:focus-within .copy { opacity: 1; pointer-events: auto; }
+}

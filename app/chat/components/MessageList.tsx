@@ -2,7 +2,10 @@ import React from "react";
 import { spokenText } from "@/lib/voiceDialogue";
 import ToolActivity, { type ToolStep } from "./ToolActivity";
 import { useTranslations } from "next-intl";
-import { Bot, FileSpreadsheet, FileText, FileType } from "lucide-react";
+import { copyText } from "@/lib/clipboard";
+import { toast } from "sonner";
+import styles from "./MessageList.module.css";
+import { Bot, Copy, FileSpreadsheet, FileText, FileType } from "lucide-react";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import ChatArtifactCards from "./ChatArtifactCards";
 import type { ChatTurnArtifact } from "@/lib/chatTurnArtifacts";
@@ -107,6 +110,7 @@ export default function MessageList({
   onPreviewResource,
 }: MessageListProps) {
   const t = useTranslations("chat");
+  const tc = useTranslations("common");
 
   const toolStatusIndicator =
     toolSteps && toolSteps.length > 0 ? (
@@ -125,25 +129,41 @@ export default function MessageList({
         msg.role === "user" ? (
           <div key={i} className="flex justify-end">
             <div className="min-w-0 max-w-[95%] sm:max-w-[85%]">
-              <div className="bg-primary text-primary-foreground rounded-2xl rounded-tr-sm px-4 py-3">
-                <div className="whitespace-pre-line break-words">
-                  <MarkdownRenderer content={msg.content} onPreviewResource={onPreviewResource} />
-                  {msg.attachments && msg.attachments.length > 0 && (
-                    <div className="mt-2 space-y-1">
-                      {msg.attachments.map((attachment, index) => (
-                        <button
-                          type="button"
-                          key={index}
-                          onClick={() => onPreviewAttachment(attachment)}
-                          className="flex items-center gap-2 text-xs bg-primary-foreground/10 px-2 py-1 rounded hover:bg-primary-foreground/20 transition-colors w-full text-left"
-                        >
-                          {getFileIcon(attachment.type)}
-                          <span className="flex-1 truncate">{attachment.filename}</span>
-                          <span className="opacity-70">({attachment.type})</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+              <div className={styles.question}>
+                {msg.content.trim() && (
+                  <button
+                    type="button"
+                    className={`${styles.copy} rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-primary`}
+                    aria-label={t("copyQuestion")}
+                    title={t("copyQuestion")}
+                    onClick={async () => {
+                      if (await copyText(msg.content)) toast.success(tc("copied"));
+                      else toast.error(tc("copyFailed"));
+                    }}
+                  >
+                    <Copy size={14} aria-hidden="true" />
+                  </button>
+                )}
+                <div className="min-w-0 bg-primary text-primary-foreground rounded-2xl rounded-tr-sm px-4 py-3">
+                  <div className="whitespace-pre-line break-words">
+                    <MarkdownRenderer content={msg.content} onPreviewResource={onPreviewResource} />
+                    {msg.attachments && msg.attachments.length > 0 && (
+                      <div className="mt-2 space-y-1">
+                        {msg.attachments.map((attachment, index) => (
+                          <button
+                            type="button"
+                            key={index}
+                            onClick={() => onPreviewAttachment(attachment)}
+                            className="flex items-center gap-2 text-xs bg-primary-foreground/10 px-2 py-1 rounded hover:bg-primary-foreground/20 transition-colors w-full text-left"
+                          >
+                            {getFileIcon(attachment.type)}
+                            <span className="flex-1 truncate">{attachment.filename}</span>
+                            <span className="opacity-70">({attachment.type})</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
               {msg.retryId && (
