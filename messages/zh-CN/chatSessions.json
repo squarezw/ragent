@@ -85,6 +85,7 @@
   "exportFilename": "会话列表.xlsx",
   "tokenInputLabel": "输入",
   "tokenOutputLabel": "输出",
+  "creditsSpent": "消耗积分：{amount}",
   "tokenTotalLabel": "合计",
   "tokenCallsLabel": "{count} 次调用",
   "tokenPartialLabel": "中断（部分用量）",

@@ -933,6 +933,11 @@ export default function ChatSessionsPage() {
                                                 {t("tokenTotalLabel")}:{" "}
                                                 {(detail.usage.totalTokens ?? 0).toLocaleString()}
                                               </span>
+                                              {detail.usage.credits != null && detail.usage.credits !== "" && (
+                                                <span className="whitespace-nowrap font-medium">
+                                                  {t("creditsSpent", { amount: detail.usage.credits })}
+                                                </span>
+                                              )}
                                               {detail.usage.llmCalls ? (
                                                 <span>
                                                   {t("tokenCallsLabel", {

@@ -85,6 +85,7 @@
   "exportFilename": "sessions.xlsx",
   "tokenInputLabel": "Input",
   "tokenOutputLabel": "Output",
+  "creditsSpent": "Credits used: {amount}",
   "tokenTotalLabel": "Total",
   "tokenCallsLabel": "{count} calls",
   "tokenPartialLabel": "interrupted (partial)",
