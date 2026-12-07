@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { LoaderCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { SidebarMenuSub, SidebarMenuSubItem, useSidebar } from "@/components/ui/sidebar";
 import { useChatHistory } from "@/hooks/useChatHistory";
@@ -34,6 +35,22 @@ export function ChatHistoryProvider({ actorId, tenantId, children }: {
   return <HistoryContext.Provider value={{ ...state, selected, setSelected }}>{children}</HistoryContext.Provider>;
 }
 
+function observeTitle(clip: HTMLSpanElement | null) {
+  const title = clip?.firstElementChild;
+  if (!clip || !(title instanceof HTMLElement)) return;
+  const measure = () => {
+    const distance = Math.max(0, title.scrollWidth - clip.clientWidth);
+    clip.dataset.overflow = String(distance > 0);
+    clip.style.setProperty("--travel", `-${distance}px`);
+    clip.style.setProperty("--duration", `${Math.max(2, distance / 40)}s`);
+  };
+  measure();
+  const observer = new ResizeObserver(measure);
+  observer.observe(clip);
+  observer.observe(title);
+  return () => observer.disconnect();
+}
+
 export default function ChatSessionSidebar() {
   const t = useTranslations("chat");
   const { setOpenMobile } = useSidebar();
@@ -53,15 +70,6 @@ export default function ChatSessionSidebar() {
     setOpenMobile(false);
   };
 
-  function measureTitle(row: HTMLElement) {
-    const title = row.querySelector<HTMLElement>("[data-session-title]");
-    if (!title) return;
-    const distance = title.scrollWidth - title.clientWidth;
-    title.style.setProperty("--travel", `-${distance}px`);
-    title.style.setProperty("--duration", `${Math.max(2, distance / 40)}s`);
-    title.dataset.overflow = String(distance > 0);
-  }
-
   return (
     <SidebarMenuSub aria-label={t("historyRecords")} className="mr-0 px-1">
       {history.map(item => {
@@ -73,18 +81,16 @@ export default function ChatSessionSidebar() {
               className={styles.row}
               aria-current={selected === id ? "page" : undefined}
               onClick={event => navigate(event, id)}
-              onPointerEnter={event => measureTitle(event.currentTarget)}
-              onFocus={event => measureTitle(event.currentTarget)}
               data-completed={!item.running}
               title={item.summary}
             >
-              <span className={styles.clip}>
+              <span className={styles.clip} ref={observeTitle}>
                 <span data-session-title className={styles.title}>{item.summary || t("newConversation")}</span>
               </span>
-              {item.running && <span className={styles.running}>
-                <span className="sr-only">{t("sessionRunning")}</span>
-                <span aria-hidden="true">···</span>
-              </span>}
+              {item.running && (
+                <LoaderCircle className={styles.running} size={14} role="img"
+                  aria-hidden={false} aria-label={t("sessionRunning")} />
+              )}
               {!item.running && selected !== id && unreadIds.has(item.id) && (
                 <span className={styles.unread} role="img" aria-label={t("sessionUnread")} />
               )}
