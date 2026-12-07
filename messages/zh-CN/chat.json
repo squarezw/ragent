@@ -49,6 +49,7 @@
   "uploadFile": "上传文件",
   "uploadAttachment": "上传附件（支持多选）",
   "clearHistory": "清空历史",
+  "copyQuestion": "复制提问",
   "copyAnswer": "复制回答",
   "goodFeedback": "好评",
   "badFeedback": "差评",

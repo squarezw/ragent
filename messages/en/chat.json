@@ -49,6 +49,7 @@
   "uploadFile": "Upload File",
   "uploadAttachment": "Upload attachments (multiple selection supported)",
   "clearHistory": "Clear History",
+  "copyQuestion": "Copy question",
   "copyAnswer": "Copy Answer",
   "goodFeedback": "Helpful",
   "badFeedback": "Not Helpful",
