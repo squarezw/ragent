@@ -202,6 +202,16 @@ export default function AppSidebar() {
     }
   }
 
+  function openNewChat() {
+    if (pathname === "/chat") {
+      if (!window.dispatchEvent(new Event("ragent:before-chat-navigation", { cancelable: true }))) return;
+      window.dispatchEvent(new Event(NEW_CONVERSATION_EVENT));
+    } else {
+      router.push("/chat?new=1");
+    }
+    setOpenMobile(false);
+  }
+
   const sidebar = (
     <Sidebar className="border-r">
       <SidebarHeader className="border-b p-4">
@@ -270,8 +280,9 @@ export default function AppSidebar() {
                       <SidebarMenuItem key={item.path}>
                         <SidebarMenuButton
                           onClick={item.deprecated ? undefined : () => {
+                            if (item.path === "/chat") return openNewChat();
                             setOpenMobile(false);
-                            if (item.path !== "/chat" || pathname !== item.path) router.push(item.path);
+                            router.push(item.path);
                           }}
                           // disabled 来自 React.ComponentProps<"button">，真会切断点击；
                           // tooltip 是 SidebarMenuButton 自带的（侧边栏收起时也能显示，
@@ -307,13 +318,7 @@ export default function AppSidebar() {
                             onClick={(event) => {
                               event.preventDefault();
                               event.stopPropagation();
-                              if (pathname === "/chat" && !window.dispatchEvent(new Event("ragent:before-chat-navigation", { cancelable: true }))) return;
-                              setOpenMobile(false);
-                              if (pathname === "/chat") {
-                                window.dispatchEvent(new Event(NEW_CONVERSATION_EVENT));
-                              } else {
-                                router.push("/chat?new=1");
-                              }
+                              openNewChat();
                             }}
                           >
                             <Plus aria-hidden="true" />
