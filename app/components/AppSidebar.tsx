@@ -46,8 +46,12 @@ import {
   Workflow,
   Wrench,
 } from "lucide-react";
+import { useMemo } from "react";
+import { SWRConfig } from "swr";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import ChatSessionSidebar, { ChatHistoryProvider } from "./ChatSessionSidebar";
+import { useWorkspace } from "./WorkspaceProvider";
 import { useFeatures } from "./FeaturesProvider";
 
 const NEW_CONVERSATION_EVENT = "ragent:new-conversation";
@@ -63,6 +67,11 @@ export default function AppSidebar() {
   const tChat = useTranslations();
   const newConversationLabel = tChat(NEW_CONVERSATION_KEY);
   const { setOpenMobile } = useSidebar();
+  const workspace = useWorkspace();
+  const operationTenantId = workspace.enabled ? workspace.tenant?.id : user?.tenant_id;
+  // Keep expanded pages across mobile drawer closes. A fresh visit to Chat
+  // or a different workspace starts with the most recent five conversations.
+  const historyCache = useMemo(() => new Map(), [pathname, user?.id, operationTenantId]);
   const features = useFeatures();
   const {
     platformLogo,
@@ -193,7 +202,7 @@ export default function AppSidebar() {
     }
   }
 
-  return (
+  const sidebar = (
     <Sidebar className="border-r">
       <SidebarHeader className="border-b p-4">
         {systemSettingsLoading ? (
@@ -260,7 +269,10 @@ export default function AppSidebar() {
                     .map((item) => (
                       <SidebarMenuItem key={item.path}>
                         <SidebarMenuButton
-                          onClick={item.deprecated ? undefined : () => router.push(item.path)}
+                          onClick={item.deprecated ? undefined : () => {
+                            setOpenMobile(false);
+                            if (item.path !== "/chat" || pathname !== item.path) router.push(item.path);
+                          }}
                           // disabled 来自 React.ComponentProps<"button">，真会切断点击；
                           // tooltip 是 SidebarMenuButton 自带的（侧边栏收起时也能显示，
                           // 原生 title 在 disabled 按钮上各浏览器行为还不一致）
@@ -274,7 +286,7 @@ export default function AppSidebar() {
                           isActive={
                             !item.deprecated &&
                             (pathname === item.path ||
-                              (item.path !== "/" && pathname.startsWith(item.path + "/")))
+                              (item.path !== "/" && pathname?.startsWith(item.path + "/")))
                           }
                         >
                           <item.icon className="h-4 w-4" />
@@ -295,17 +307,19 @@ export default function AppSidebar() {
                             onClick={(event) => {
                               event.preventDefault();
                               event.stopPropagation();
+                              if (pathname === "/chat" && !window.dispatchEvent(new Event("ragent:before-chat-navigation", { cancelable: true }))) return;
                               setOpenMobile(false);
                               if (pathname === "/chat") {
                                 window.dispatchEvent(new Event(NEW_CONVERSATION_EVENT));
                               } else {
-                                router.push("/chat");
+                                router.push("/chat?new=1");
                               }
                             }}
                           >
                             <Plus aria-hidden="true" />
                           </SidebarMenuAction>
                         )}
+                        {item.path === "/chat" && <ChatSessionSidebar />}
                       </SidebarMenuItem>
                     ))}
                 </SidebarMenu>
@@ -348,5 +362,12 @@ export default function AppSidebar() {
         </div>
       </SidebarFooter>
     </Sidebar>
+  );
+
+  if (pathname !== "/chat" || !workspace.ready || !user?.id || !operationTenantId) return sidebar;
+  return (
+    <SWRConfig key={`${user.id}:${operationTenantId}`} value={{ provider: () => historyCache }}>
+      <ChatHistoryProvider actorId={user.id} tenantId={operationTenantId}>{sidebar}</ChatHistoryProvider>
+    </SWRConfig>
   );
 }

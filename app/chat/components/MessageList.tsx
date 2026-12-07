@@ -30,6 +30,7 @@ function getFileIcon(mimetype?: string) {
 }
 
 interface Message {
+  retryId?: string;
   appId?: number | null;
   toolSteps?: ToolStep[];
   skillArtifacts?: ChatTurnArtifact[];
@@ -49,6 +50,8 @@ interface Message {
 }
 
 interface MessageListProps {
+  onRetryAdmission?: (id: string) => void;
+  retryDisabled?: boolean;
   apps: ReadonlyArray<{ id: number; name: string }>;
   streamingAppId: number | null;
   messages: Message[];
@@ -61,7 +64,7 @@ interface MessageListProps {
   onPreviewFile: (file: any) => void;
   onPreviewAttachment: (attachment: Attachment) => void;
   sendFeedback: (detailId: number, feedbackType: string, feedbackText?: string) => Promise<any>;
-  messagesContainerRef: React.RefObject<HTMLDivElement | null>;
+  messagesContainerRef: React.Ref<HTMLDivElement>;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
   /** This turn's tool calls, accumulated from `event: tool_status` frames.
    *  Rendered as a collapsible list — expanded while running, collapsed after. */
@@ -82,6 +85,8 @@ function AssistantHeader({ name }: { name?: string }) {
 }
 
 export default function MessageList({
+  onRetryAdmission,
+  retryDisabled,
   apps,
   streamingAppId,
   messages,
@@ -111,10 +116,11 @@ export default function MessageList({
   return (
     <div
       ref={messagesContainerRef}
-      className="flex-1 min-h-0 min-w-0 flex flex-col gap-4 overflow-y-auto pb-4 pr-2"
+      className="flex-1 min-h-0 min-w-0 overflow-y-auto pr-2"
       style={{ overflowAnchor: "none" }}
     >
 
+      <div className="flex flex-col gap-4 pb-4">
       {messages.map((msg, i) =>
         msg.role === "user" ? (
           <div key={i} className="flex justify-end">
@@ -140,6 +146,13 @@ export default function MessageList({
                   )}
                 </div>
               </div>
+              {msg.retryId && (
+                <div className="mt-2 flex flex-wrap items-center justify-end gap-2 text-sm">
+                  <span role="status" className="text-muted-foreground">{t("admissionErrors.CREDIT_OWNER_CAPACITY")}</span>
+                  <button type="button" disabled={retryDisabled} className="text-primary underline disabled:opacity-50"
+                    onClick={() => onRetryAdmission?.(msg.retryId!)}>{t("retryAdmission")}</button>
+                </div>
+              )}
             </div>
           </div>
         ) : msg.voice && msg.heardChars != null && !spokenText(msg.content) && !msg.error && !msg.skillArtifacts?.length && !msg.toolSteps?.length ? (
@@ -290,6 +303,7 @@ export default function MessageList({
       )}
 
       <div ref={messagesEndRef} />
+      </div>
     </div>
   );
 }

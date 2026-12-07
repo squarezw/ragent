@@ -1,4 +1,10 @@
 {
+  "concurrentChats": "当前并发会话数",
+  "concurrencyScope": "当前工作区",
+  "concurrencyUnavailable": "暂时无法获取会话统计",
+  "concurrencyRanking": "用户并发排行",
+  "sessionCount": "会话数",
+  "noConcurrentChats": "当前没有进行中的会话",
   "serverErrorLog": "服务器异常日志",
   "noErrorLog": "暂无异常日志",
   "statusNormal": "正常",
@@ -32,5 +38,10 @@
   "licenseStatusUnknown": "未知",
   "licenseExpiresAt": "到期日期",
   "licenseDaysRemaining": "剩余天数",
-  "licenseDaysSuffix": "天"
+  "licenseDaysSuffix": "天",
+  "lastUpdated": "最近更新于 {time}",
+  "concurrencySummary": "{sessions} 个会话 · {users} 位用户",
+  "refreshRetry": "刷新失败，正在重试",
+  "expandRanking": "查看全部 {count} 位用户",
+  "collapseRanking": "收起排行"
 }

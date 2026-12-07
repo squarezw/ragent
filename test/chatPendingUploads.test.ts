@@ -24,6 +24,7 @@ function harness() {
   const exports: any = {};
   const imports: Record<string, any> = {
     react: {
+      useCallback: (fn: unknown) => fn,
       useState(initial: any) {
         const i = si++;
         if (!(i in state)) state[i] = initial;
@@ -127,4 +128,19 @@ test("same-name concurrent uploads finish independently and failure clears only 
   assert.equal(h.render().attachments.length, 1);
   assert.equal(h.render().uploading, false);
   assert.equal(h.alerts.length, 1);
+});
+
+test("late uploads from the previous session never populate the new composer", async () => {
+  const h = harness();
+  const oldUpload = h.render().handleFileDrop([new File(["old"], "old.pdf")]);
+  h.render().resetAttachments();
+  const currentUpload = h.render().handleFileDrop([new File(["new"], "new.pdf")]);
+  h.requests[0].resolve("old-key");
+  await oldUpload;
+  assert.equal(h.render().attachments.length, 0);
+  assert.equal(h.render().pendingAttachments[0].filename, "new.pdf");
+  assert.equal(h.render().uploading, true);
+  h.requests[1].resolve("current-key");
+  await currentUpload;
+  assert.equal(h.render().attachments[0].objectKey, "current-key");
 });

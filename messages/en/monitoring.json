@@ -1,4 +1,10 @@
 {
+  "concurrentChats": "Current concurrent chats",
+  "concurrencyScope": "Current workspace",
+  "concurrencyUnavailable": "Chat statistics unavailable",
+  "concurrencyRanking": "Users by active sessions",
+  "sessionCount": "Sessions",
+  "noConcurrentChats": "No active sessions",
   "serverErrorLog": "Server Error Log",
   "noErrorLog": "No error logs",
   "statusNormal": "Normal",
@@ -32,5 +38,10 @@
   "licenseStatusUnknown": "Unknown",
   "licenseExpiresAt": "Expires",
   "licenseDaysRemaining": "Days Remaining",
-  "licenseDaysSuffix": "days"
+  "licenseDaysSuffix": "days",
+  "lastUpdated": "Last updated at {time}",
+  "concurrencySummary": "{sessions, plural, one {# session} other {# sessions}} · {users, plural, one {# user} other {# users}}",
+  "refreshRetry": "Refresh failed. Retrying…",
+  "expandRanking": "View all {count} users",
+  "collapseRanking": "Collapse ranking"
 }

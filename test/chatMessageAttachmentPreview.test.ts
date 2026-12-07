@@ -87,6 +87,7 @@ test("message preview handler opens the dialog for PDF and keeps ZIP on the down
   const hook: any = {};
   const imports: Record<string, any> = {
     react: {
+      useCallback: (fn: unknown) => fn,
       useState: (initial: any) => {
         const slot = index++;
         return [
