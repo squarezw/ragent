@@ -13,31 +13,24 @@ import useSWR from "swr";
 import { isAxiosError } from "axios";
 import axios from "@/lib/axios";
 
-type ChatConcurrency = { total: number; users: { id: number; name: string; count: number }[] };
+import type { ChatConcurrency } from "@/pages/api/monitoring/chat-concurrency";
 
-function ChatConcurrencyCard() {
+function ChatConcurrencyCard({ actorId }: { actorId: number }) {
   const t = useTranslations("monitoring");
   const tc = useTranslations("common");
-  const { ready, tenant } = useWorkspace();
   const locale = useLocale();
-  const [expanded, setExpanded] = useState(false);
-  useEffect(() => setExpanded(false), [tenant?.id]);
   const { data, error } = useSWR<(ChatConcurrency & { updatedAt: number }) | null>(
-    ready && tenant ? ["/api/monitoring/chat-concurrency", tenant.id] : null,
-    async ([url, tenantId]: [string, number]) => {
+    ["/api/monitoring/chat-concurrency", actorId],
+    async ([url]: [string, number]) => {
       try {
-        const response = await axios.get<ChatConcurrency>(url, {
-          headers: { "X-Workspace-Tenant-ID": tenantId },
-          suppressErrorToast: true,
-        });
+        const response = await axios.get<ChatConcurrency>(url, { suppressErrorToast: true });
         return { ...response.data, updatedAt: Date.now() };
       } catch (error) {
-        // Replace cached names when access is revoked, including during subsequent outages.
         if (isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0)) return null;
         throw error;
       }
     },
-    { refreshInterval: 5000 }
+    { refreshInterval: 5000, keepPreviousData: false }
   );
   return (
     <Card>
@@ -49,35 +42,38 @@ function ChatConcurrencyCard() {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        {data === null || (error && !data) || (ready && !tenant) ? <p>{t("concurrencyUnavailable")}</p> : !data ? <p>{tc("loading")}</p> : (
+        {data === null || (error && !data) ? <p>{t("concurrencyUnavailable")}</p> : !data ? <p>{tc("loading")}</p> : (
           <>
             <p className="text-2xl font-semibold tabular-nums">
-              {t("concurrencySummary", { sessions: data.total, users: data.users.length })}
+              {t("concurrencySummary", { sessions: data.total, users: data.userCount })}
             </p>
             {error && <p role="status" className="mt-1 text-sm text-warning">{t("refreshRetry")}</p>}
-            {data.users.length ? (
-              <div className="mt-4 max-h-64 overflow-auto">
-                <table className="w-full text-sm">
-                  <caption className="sr-only">{t("concurrencyRanking")}</caption>
-                  <thead><tr className="text-muted-foreground">
-                    <th scope="col" className="text-left">{t("concurrencyRanking")}</th>
-                    <th scope="col" className="text-right">{t("sessionCount")}</th>
-                  </tr></thead>
-                  <tbody>{(expanded ? data.users : data.users.slice(0, 5)).map((user, index) => (
-                    <tr key={user.id} className="border-t">
-                      <td className="break-all py-2">{index + 1}. {user.name}</td>
-                      <td className="text-right tabular-nums">{user.count}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
-            ) : <p className="mt-2 text-sm text-muted-foreground">{t("noConcurrentChats")}</p>}
-            {data.users.length > 5 && (
-              <button type="button" aria-expanded={expanded} className="mt-2 text-sm text-primary hover:underline"
-                onClick={() => setExpanded(!expanded)}>
-                {expanded ? t("collapseRanking") : t("expandRanking", { count: data.users.length })}
-              </button>
-            )}
+            {data.total === 0 && <p className="mt-2 text-sm text-muted-foreground">{t("noConcurrentChats")}</p>}
+            <div className="mt-4 max-h-96 overflow-auto">
+              {data.tenants.map(tenant => (
+                <section key={tenant.id} className="border-t py-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="break-all font-medium">{tenant.name}</h3>
+                    <span className="text-sm tabular-nums">{t("concurrencySummary", { sessions: tenant.total, users: tenant.users.length })}</span>
+                  </div>
+                  {tenant.users.length > 0 && (
+                    <table className="mt-2 w-full text-sm">
+                      <caption className="sr-only">{tenant.name}</caption>
+                      <thead><tr className="text-muted-foreground">
+                        <th scope="col" className="text-left">{t("concurrencyRanking")}</th>
+                        <th scope="col" className="text-right">{t("sessionCount")}</th>
+                      </tr></thead>
+                      <tbody>{tenant.users.map(user => (
+                        <tr key={user.id}>
+                          <td className="break-all py-1">{user.name} <span className="text-muted-foreground">#{user.id}</span></td>
+                          <td className="text-right tabular-nums">{user.count}</td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  )}
+                </section>
+              ))}
+            </div>
           </>
         )}
       </CardContent>
@@ -482,7 +478,7 @@ export default function MonitoringPage() {
       </Card>
 
       <ErrorLogCard />
-      <ChatConcurrencyCard />
+      <ChatConcurrencyCard key={user.id} actorId={user.id} />
     </div>
   );
 }

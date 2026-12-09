@@ -58,7 +58,6 @@
     "/api/knowledge/vectorize-file",
     "/api/knowledge/vectorize-files-batch",
     "/api/knowledge/vectorize-unsegmented-files",
-    "/api/monitoring/chat-concurrency",
     "/api/monitoring/license-status",
     "/api/monitoring/system-status",
     "/api/monitoring/vector-entity-count",
@@ -188,6 +187,7 @@
     "/api/wechat/send"
   ],
   "exempt": [
+    "/api/monitoring/chat-concurrency",
     "/api/auth/logout",
     "/api/auth/methods",
     "/api/auth/oidc/callback",

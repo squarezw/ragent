@@ -1,6 +1,6 @@
 {
   "concurrentChats": "Current concurrent chats",
-  "concurrencyScope": "Current workspace",
+  "concurrencyScope": "All tenants · refreshed every 5 seconds",
   "concurrencyUnavailable": "Chat statistics unavailable",
   "concurrencyRanking": "Users by active sessions",
   "sessionCount": "Sessions",
