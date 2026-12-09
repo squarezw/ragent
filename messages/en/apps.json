@@ -1,7 +1,7 @@
 {
   "employeeSettings": "Employee settings",
   "sharedEmployees": "Shared",
-  "privateEmployees": "Private",
+  "myEmployees": "Created by me",
   "showList": "Switch to list",
   "showCards": "Switch to cards",
   "bindWorkflow": "Bind workflow",
