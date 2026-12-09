@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { ChevronDown, ChevronRight, Check, X, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Check, X, Loader2, CircleMinus } from "lucide-react";
 
 export interface ToolStep {
   /** Local row identity; toolCallId correlates backend invocation events. */
@@ -88,7 +88,7 @@ export default function ToolActivity({
         <span className={anyFailed ? "text-destructive" : undefined}>
           {running ? t("activityRunning") : t("activityDone")}
         </span>
-        <span className="tabular-nums">{fmt(total)}</span>
+        {(running || last.endedAt !== undefined) && <span className="tabular-nums">{fmt(total)}</span>}
       </button>
 
       {expanded && (
@@ -111,7 +111,11 @@ export default function ToolActivity({
                   {(() => {
                     const row = (
                       <>
-                        {s.ok === undefined ? (
+                        {!running && s.ok === undefined ? (
+                          <span aria-label={t("activityUnconfirmed")} title={t("activityUnconfirmed")}>
+                            <CircleMinus className="h-3 w-3 shrink-0 text-muted-foreground" />
+                          </span>
+                        ) : s.ok === undefined ? (
                           <Loader2 className="h-3 w-3 shrink-0 animate-spin text-muted-foreground" />
                         ) : s.ok ? (
                           <Check className="h-3 w-3 shrink-0 text-emerald-600" />
@@ -130,7 +134,7 @@ export default function ToolActivity({
                         )}
                         {/* A step that finishes instantly needs no duration; one that
                             runs for minutes is exactly where the user is looking. */}
-                        {dur >= 1000 && (
+                        {(s.endedAt !== undefined || running) && dur >= 1000 && (
                           <span className="tabular-nums text-muted-foreground/70">
                             {fmt(dur)}
                           </span>

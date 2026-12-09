@@ -92,9 +92,10 @@ test("步骤有稳定的 key", async () => {
   assert.equal(page.find("MessageList")?.props.toolSteps[0].id, "b");
 });
 
-test("三种步骤状态各有其形", () => {
+test("终态未确认的步骤使用静态标记，运行中才转圈", () => {
   const src = read("app/chat/components/ToolActivity.tsx");
   assert.match(src, /s\.ok === undefined \?/, "缺执行中状态");
+  assert.match(src, /!running && s\.ok === undefined \? \([\s\S]*?<CircleMinus[\s\S]*?: s\.ok === undefined \? \([\s\S]*?<Loader2/);
   assert.match(src, /animate-spin/, "执行中缺转圈");
   assert.match(src, /text-emerald-600/, "成功缺配色");
   assert.match(src, /text-destructive/, "失败缺配色");
@@ -103,7 +104,7 @@ test("三种步骤状态各有其形", () => {
 test("中英文案齐全", () => {
   const zh = JSON.parse(read("messages/zh-CN/chat.json"));
   const en = JSON.parse(read("messages/en/chat.json"));
-  for (const k of ["activityRunning", "activityDone"]) {
+  for (const k of ["activityRunning", "activityDone", "activityUnconfirmed"]) {
     assert.ok(k in zh && k in en, `缺文案 ${k}`);
   }
   assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort());
