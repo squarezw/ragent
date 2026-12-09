@@ -110,7 +110,6 @@ export const workspaceProxyRoutes = [
   "/api/tts/synthesize",
 ] as const;
 export const workspaceDirectRoutes: string[] = [
-  "/api/monitoring/chat-concurrency",
   "/api/v1/email/unread-config",
   "/api/v1/observe/summary",
   "/api/v1/observe/orders",
@@ -255,6 +254,7 @@ export function workspaceRoutePolicy(path: string): "exempt" | "covered" | "bloc
   if (/^\/api\/v1\/password\//.test(path)) return "exempt";
   if (
     [
+      "/api/monitoring/chat-concurrency",
       "/api/system",
       "/api/user/update",
       "/api/system/upload-logo-confirm",

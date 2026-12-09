@@ -1,6 +1,6 @@
 {
   "concurrentChats": "当前并发会话数",
-  "concurrencyScope": "当前工作区",
+  "concurrencyScope": "全部租户 · 每 5 秒刷新",
   "concurrencyUnavailable": "暂时无法获取会话统计",
   "concurrencyRanking": "用户并发排行",
   "sessionCount": "会话数",
