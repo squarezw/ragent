@@ -1,4 +1,4 @@
-import { editTenantFields } from "../lib/appEditTenant.ts";
+import { configChanges, changedSettings, type EmployeeConfig } from "../lib/employeeConfigPatch.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -43,17 +43,13 @@ test("changing creation tenant clears resource bindings while preserving other i
   assert.deepEqual(previous.dataset_ids, ["tenant1"]);
 });
 
-test("normal and template creation validate tenant; edits use explicit change detection", () => {
+test("creation tenant selector follows the active workspace and administrator role", () => {
   const page = readFileSync(new URL("../app/apps/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /tenantSelector = !workspace.enabled && isSuperAdmin && !editingApp/);
+  assert.match(page, /tenantSelector = !workspace.enabled && isSuperAdmin \?/);
   assert.match(page, /setCreateTenantId\(operationTenantId \? String\(operationTenantId\) : ""\)/);
   assert.match(
     page,
     /axios\.post\("\/api\/v1\/apps", \{ \.\.\.submitData, \.\.\.createTenantFields\(isSuperAdmin, createTenantId\) \}\)/
-  );
-  assert.match(
-    page,
-    /axios\.post\("\/api\/v1\/apps", \{ \.\.\.qualityAgentData, \.\.\.createTenantFields\(isSuperAdmin, createTenantId\) \}\)/
   );
   assert.doesNotMatch(page, /\.\.\.editTenantFields\(/);
 });
@@ -80,9 +76,10 @@ export async function submitFromPage(
 ) {
   const ts = (await import("typescript")).default;
   const vm = await import("node:vm");
+  const file = editing ? "../app/apps/components/EmployeeSettings.tsx" : "../app/apps/page.tsx";
   const source = ts.createSourceFile(
     "page.tsx",
-    readFileSync(new URL("../app/apps/page.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL(file, import.meta.url), "utf8"),
     ts.ScriptTarget.Latest,
     true,
     ts.ScriptKind.TSX
@@ -90,12 +87,14 @@ export async function submitFromPage(
   let callback = "";
   function visit(node: import("typescript").Node) {
     if (
-      ts.isVariableDeclaration(node) &&
+      !editing && ts.isVariableDeclaration(node) &&
       node.name.getText(source) === "handleSubmit" &&
       node.initializer &&
       ts.isCallExpression(node.initializer)
     ) {
       callback = node.initializer.arguments[0].getText(source);
+    } else if (editing && ts.isFunctionDeclaration(node) && node.name?.text === "save") {
+      callback = node.getText(source);
     }
     ts.forEachChild(node, visit);
   }
@@ -104,7 +103,18 @@ export async function submitFromPage(
   const calls: { method: string; payload: Record<string, unknown> }[] = [];
   const errors: string[] = [];
   let closed = false;
-  const workflowInputs: unknown[] = [];
+  const original: EmployeeConfig = {
+    app_type: "Chat", platform: "Web", ai_model: "previous-model", visibility: "private",
+    owner_dept_id: null, email: "", is_default: false, settings: options.settings || {},
+  };
+  const formData = {
+    ...original, name: "Employee", email: "edited@example.com", ai_model: options.modelCode || "deepseek-flash",
+    owner_dept_id: options.departmentId ?? null, visibility: options.visibility || "private",
+    ...(editing ? { is_default: !!options.defaultOnly } : {}),
+  };
+  const editable = !options.defaultOnly;
+  const modelOwnerTenantId = editing && options.originalTenant !== undefined
+    ? options.originalTenant : Number(tenantId) || null;
   const module = { exports: null as unknown };
   const result = ts.transpileModule(`module.exports = ${callback};`, {
     compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
@@ -113,47 +123,23 @@ export async function submitFromPage(
     module,
     isSuperAdmin,
     createTenantId: tenantId,
-    editTenantId: tenantId,
-    tenantChanged:
-      editing &&
-      isSuperAdmin &&
-      Number(tenantId || 0) !==
-        Number(options.originalTenant === undefined ? 8 : options.originalTenant || 0),
-    editingApp: editing
-      ? {
-          id: 9,
-          owner_tenant_id: options.originalTenant === undefined ? 8 : options.originalTenant,
-          settings: { workflow: { source: "original" } },
-        }
-      : null,
-    formData: {
-      name: "Employee",
-      visibility: options.visibility || "private",
-      owner_dept_id: options.departmentId ?? null,
-      ai_model: options.modelCode || "deepseek-flash",
-      settings: options.settings || { workflow: { source: "form" } },
-      dataset_ids: [],
-      is_default: false,
-    },
-    modelOwnerTenantId: Number(tenantId) || null,
+    formData, original, editable, canSetDefault: !!options.defaultOnly,
+    modelOwnerTenantId, app: { id: 9 }, defaultCandidate: true,
+    busy: { current: false },
+    patch: configChanges(original, formData, editable, !!options.defaultOnly),
+    settingsChanged: editable && !!changedSettings(original, formData, original.settings),
+    changedSettings,
     departmentOptions: {
       tenantId: options.departmentTenantId ?? (Number(tenantId) || null),
       status: options.departmentStatus || "ready",
       items: options.departments || [],
     },
-    autoSelectDatasets: true,
-    datasets: [],
     llmModels: options.models || [],
     modelAccess: { includeCustom: options.includeCustom ?? true },
-    defaultOnlyEditing: options.defaultOnly || false,
-    user: { id: 2 },
     createTenantFields,
-    editTenantFields,
-    syncFormToWorkflow: (_form: unknown, workflow: unknown) => {
-      workflowInputs.push(workflow);
-      return { nodes: [] };
-    },
-    canManageTenantDefault: () => false,
+    setSaving() {},
+    onSaved() {},
+    onClose() { closed = true; },
     setSubmitting() {},
     setDialogOpen(open: boolean) {
       closed = !open;
@@ -163,6 +149,7 @@ export async function submitFromPage(
     tc: (key: string) => key,
     toast: { success() {}, error: (message: string) => errors.push(message) },
     axios: {
+      get: async () => ({ data: { settings: original.settings } }),
       post: async (_url: string, payload: Record<string, unknown>) =>
         calls.push({ method: "POST", payload }),
       put: async (_url: string, payload: Record<string, unknown>) => {
@@ -172,7 +159,7 @@ export async function submitFromPage(
     },
   });
   await (module.exports as () => Promise<void>)();
-  return { calls, errors, closed, workflowInputs };
+  return { calls, errors, closed };
 }
 
 test("real creation callback includes chosen tenant only for superadmins and requires a choice", async () => {
@@ -186,4 +173,11 @@ test("real creation callback includes chosen tenant only for superadmins and req
   const edited = await submitFromPage(true, "8", true);
   assert.equal(edited.calls[0].method, "PUT");
   assert.equal("owner_tenant_id" in edited.calls[0].payload, false);
+});
+
+test("a rejected detail settings update keeps the form open and displays the API error", async () => {
+  const result = await submitFromPage(true, "8", true, { fail: true });
+  assert.equal(result.calls[0].method, "PUT");
+  assert.equal(result.closed, false);
+  assert.deepEqual(result.errors, ["Incompatible dataset binding"]);
 });

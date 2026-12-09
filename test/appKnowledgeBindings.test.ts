@@ -42,7 +42,7 @@ test("ordinary editing omits dataset_ids and preserves stored/absent knowledge s
   ]) {
     const result = await submitFromPage(true, "8", true, { settings });
     assert.equal("dataset_ids" in result.calls[0].payload, false);
-    assert.deepEqual(result.calls[0].payload.settings, settings);
+    assert.equal("settings" in result.calls[0].payload, false);
   }
   const created = await submitFromPage(true, "8");
   assert.deepEqual(Array.from(created.calls[0].payload.dataset_ids as string[]), []);
@@ -241,8 +241,5 @@ test("ordinary editor removes the role shortcut without submitting persona conte
   assert.equal("agent_md" in result.calls[0].payload, false);
   assert.equal("content" in result.calls[0].payload, false);
   assert.equal("system_prompt" in result.calls[0].payload, false);
-  assert.deepEqual(result.calls[0].payload.settings, {
-    view_key: "existing",
-    unrelated: "preserved",
-  });
+  assert.equal("settings" in result.calls[0].payload, false);
 });

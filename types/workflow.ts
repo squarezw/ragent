@@ -11,6 +11,8 @@ export interface WorkflowNode {
     | "outputNode"
     | "conditionNode"
     | "toolNode"
+    | "humanNode"
+    | "systemNode"
     | "variableNode";
   position: { x: number; y: number };
   data: Record<string, any>;

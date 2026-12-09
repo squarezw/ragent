@@ -8,7 +8,8 @@ import { canEditApp } from "@/lib/appPermissions";
 import AppAvatarPicker from "./components/AppAvatarPicker";
 import AppAvatar from "./components/AppAvatar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { groupAppsByTenant } from "@/lib/appGrouping";
+import { orderEmployees } from "@/lib/appGrouping";
+import styles from "./employees.module.css";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -29,7 +30,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -40,6 +40,7 @@ import {
 import {
   Plus,
   Edit,
+  Eye,
   Trash2,
   Send,
   Smartphone,
@@ -47,8 +48,6 @@ import {
   MessageCircle,
   Loader2,
   Network,
-  FileText,
-  Code,
   Sparkles,
   LayoutGrid,
   Search,
@@ -62,10 +61,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import axios from "@/lib/axios";
 import { toast } from "sonner";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { appSelectionKey, canManageTenantDefault, isTenantDefaultCandidate } from "@/lib/tenantDefaultApp";
+import { appSelectionKey, canManageTenantDefault } from "@/lib/tenantDefaultApp";
 import { modelCatalogAccess } from "@/lib/tenantModels";
 import { useTenantModelCatalog } from "@/hooks/useTenantModelCatalog";
-import { createTenantFields, datasetsForCreateTenant, clearTenantBindings } from "@/lib/appCreateTenant";
+import { createTenantFields, clearTenantBindings } from "@/lib/appCreateTenant";
 import { checkSuperAdmin } from "@/lib/clientPermissions";
 import WorkflowEditor from "./components/WorkflowEditor";
 import { WorkflowConfig } from "@/types/workflow";
@@ -146,7 +145,7 @@ export default function AppsPage() {
     const key = appSelectionKey(user.id, operationTenantId);
     localStorage.setItem(key, String(app.id));
     localStorage.setItem(`${key}:optional_datasets`, "[]");
-    router.push("/chat");
+    router.push("/chat?new=1");
   };
 
   const [apps, setApps] = useState<App[]>([]);
@@ -156,7 +155,6 @@ export default function AppsPage() {
   /** 超管的租户筛选。"all" = 不筛。 */
   const [tenantFilter, setTenantFilter] = useState<string>("all");
   const [createTenantId, setCreateTenantId] = useState("");
-  const [editTenantId, setEditTenantId] = useState("");
   const [tenants, setTenants] = useState<{ id: number; name: string }[]>([]);
 
   /**
@@ -180,38 +178,18 @@ export default function AppsPage() {
   /** 只在真的存在未归属应用时才给这个选项，免得挂一个永远为空的条目。 */
   const hasUnassigned = useMemo(() => apps.some((a) => !a.owner_tenant_id), [apps]);
 
-  /**
-   * 按租户分组，**只对超管生效**。其他人后端只返回本租户的应用，分组会得到
-   * 一个孤零零的组头，没有信息量。
-   *
-   * 选了具体租户筛选时也不分组：那时列表里本来就只有一个租户，组头是多余的。
-   */
-  /**
-   * 分组后的渲染顺序 + 组头位置。
-   *
-   * **renderApps 必须是按组重排后的数组，不能是原扁平列表。** 初版只算了组头
-   * 却照旧渲染 visibleApps，结果卡片挂在了错误的租户名下 —— 因为扁平列表按
-   * 更新时间排，同一租户的应用并不连续（新加坡分公司同时出现在第 2 和第 7 位），
-   * 第 7 位那张就落到了上一个组头底下。组头对了、归属错了，比不分组更糟。
-   */
-  const { renderApps: orderedApps, groupHeaders } = useMemo(() => {
-    if (workspace.enabled || !isSuperAdmin || tenantFilter !== "all") {
-      return { renderApps: visibleApps, groupHeaders: null };
-    }
-    const names = new Map(tenants.map((tn) => [tn.id, tn.name]));
-    const groups = groupAppsByTenant(visibleApps, names, t("unassignedTenant"));
+  const { orderedApps, groupHeaders } = useMemo(() => {
+    const { sorted, sharedCount } = orderEmployees(visibleApps);
     const headers = new Map<number, { label: string; count: number }>();
-    let offset = 0;
-    for (const g of groups) {
-      g.apps.forEach((app, index) => {
-        if (index === 0 || (offset + index) % APPS_PER_PAGE === 0) {
-          headers.set(app.id, { label: g.label, count: g.apps.length });
-        }
-      });
-      offset += g.apps.length;
-    }
-    return { renderApps: groups.flatMap((g) => g.apps), groupHeaders: headers };
-  }, [isSuperAdmin, tenantFilter, tenants, visibleApps, t, workspace.enabled]);
+    sorted.forEach((app, index) => {
+      if (index === sharedCount || index % APPS_PER_PAGE === 0) {
+        headers.set(app.id, index < sharedCount
+          ? { label: t("sharedEmployees"), count: sharedCount }
+          : { label: t("privateEmployees"), count: sorted.length - sharedCount });
+      }
+    });
+    return { orderedApps: sorted, groupHeaders: headers };
+  }, [visibleApps, t]);
   const pages = Math.max(1, Math.ceil(orderedApps.length / APPS_PER_PAGE));
   const currentPage = Math.min(page, pages);
   const renderApps = orderedApps.slice((currentPage - 1) * APPS_PER_PAGE, currentPage * APPS_PER_PAGE);
@@ -219,54 +197,29 @@ export default function AppsPage() {
   const [wechatAgents, setWechatAgents] = useState<WechatAgent[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingApp, setEditingApp] = useState<App | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deletingApp, setDeletingApp] = useState<App | null>(null);
   const [loadingWechatAgents, setLoadingWechatAgents] = useState(false);
   const [workflowDialogOpen, setWorkflowDialogOpen] = useState(false);
   const [workflowApp, setWorkflowApp] = useState<App | null>(null);
-  const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
-  const [creatingFromTemplate, setCreatingFromTemplate] = useState(false);
-  const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
-
-  const [embedDialogOpen, setEmbedDialogOpen] = useState(false);
-  const [embedAppId, setEmbedAppId] = useState<string>("");
-
   const [viewMode, setViewMode] = useState<"table" | "grid">("grid");
 
-  const tenantChanged = !!editingApp && isSuperAdmin &&
-    Number(editTenantId || 0) !== Number(editingApp.owner_tenant_id || 0);
-  const createDatasets = datasetsForCreateTenant(datasets, isSuperAdmin, !!editingApp, createTenantId);
-  const canSelectWechatBinding = !!editingApp || !isSuperAdmin ||
+  const canSelectWechatBinding = !isSuperAdmin ||
     (!!createTenantId && Number(createTenantId) === operationTenantId);
   const handleCreateTenantChange = (tenantId: string) => {
-    if (editingApp) {
-      setEditTenantId(tenantId);
-      setFormData(previous => ({ ...previous, owner_dept_id: null }));
-      // Preserve bindings and the user's default choice when switching back.
-      // A saved migration omits is_default; the backend clears the old default.
-    } else {
-      setCreateTenantId(tenantId);
-      setFormData(previous => ({ ...clearTenantBindings(previous), owner_dept_id: null }));
-    }
+    setCreateTenantId(tenantId);
+    setFormData(previous => ({ ...clearTenantBindings(previous), owner_dept_id: null }));
   };
-  const tenantSelector = !workspace.enabled && isSuperAdmin && !editingApp ? (
+  const tenantSelector = !workspace.enabled && isSuperAdmin ? (
     <div className="space-y-2">
       <Label htmlFor="create-tenant">{t("createTenantLabel")}</Label>
-      <Select value={editingApp ? editTenantId : createTenantId} onValueChange={handleCreateTenantChange}>
+      <Select value={createTenantId} onValueChange={handleCreateTenantChange}>
         <SelectTrigger id="create-tenant"><SelectValue placeholder={t("createTenantPlaceholder")} /></SelectTrigger>
         <SelectContent>{tenants.map(tenant => <SelectItem key={tenant.id} value={String(tenant.id)}>{tenant.name}</SelectItem>)}</SelectContent>
       </Select>
     </div>
   ) : null;
-
-  // 自动选择第一个应用作为默认嵌入对象
-  useEffect(() => {
-    if (embedDialogOpen && apps.length > 0 && !embedAppId) {
-      setEmbedAppId(apps[0].id.toString());
-    }
-  }, [embedDialogOpen, apps, embedAppId]);
 
   // 使用 ref 跟踪是否已加载数据，避免严格模式下的重复请求
   const dataLoadedRef = useRef(false);
@@ -280,10 +233,9 @@ export default function AppsPage() {
     // 空串 = 用户主动清空（后端据此落 NULL）；null = 本来就没设过
     avatar_url: string | null;
     ai_model: string;
-      dataset_ids: string[];
+    dataset_ids: string[];
     email?: string;
     settings: Record<string, any>;
-    is_default?: boolean;
     visibility: string;
     owner_dept_id: number | null;
   }>({
@@ -296,13 +248,10 @@ export default function AppsPage() {
     dataset_ids: [],
     email: "",
     settings: {},
-    is_default: false,
     visibility: "private",
     owner_dept_id: null,
   });
-  const modelOwnerTenantId = editingApp
-    ? (isSuperAdmin ? Number(editTenantId) || null : editingApp.owner_tenant_id)
-    : (isSuperAdmin ? Number(createTenantId) || null : operationTenantId);
+  const modelOwnerTenantId = isSuperAdmin ? Number(createTenantId) || null : operationTenantId;
   const modelAccess = modelCatalogAccess(operationTenantId, isSuperAdmin, modelOwnerTenantId);
   const llmModels = useTenantModelCatalog(modelAccess.tenantId, modelAccess.includeCustom);
 
@@ -407,7 +356,6 @@ export default function AppsPage() {
 
   // 打开创建对话框
   const handleCreate = useCallback(() => {
-    setEditingApp(null);
     setCreateTenantId(operationTenantId ? String(operationTenantId) : "");
     setFormData({
       name: "",
@@ -416,96 +364,18 @@ export default function AppsPage() {
       platform: "Web",
       avatar_url: null,
       ai_model: DEFAULT_LLM_MODEL_CODE,
-        dataset_ids: [],
+      dataset_ids: [],
       email: "",
       settings: {},
-      is_default: false,
       visibility: "private",
       owner_dept_id: null,
     });
     setDialogOpen(true);
   }, [operationTenantId]);
 
-  // 打开模板选择对话框
-  const handleCreateFromTemplate = useCallback(() => {
-    setEditingApp(null);
-    setCreateTenantId(operationTenantId ? String(operationTenantId) : "");
-    setTemplateDialogOpen(true);
-    setSelectedTemplate(null); // 重置选择状态
-  }, [operationTenantId]);
-
-  // 创建质量分类智能体
-  const handleCreateQualityAgent = useCallback(async () => {
-    if (isSuperAdmin && !createTenantId) { toast.error(t("createTenantRequired")); return; }
-    try {
-      setCreatingFromTemplate(true);
-
-      const qualityAgentData = {
-        name: t("qualityAgent"),
-        description: t("qualityAgentDesc"),
-        app_type: "Chat" as const,
-        platform: "Web" as const,
-        ai_model: DEFAULT_LLM_MODEL_CODE,
-            dataset_ids: createDatasets.filter(dataset => dataset.id === "quality_knowledge_base").map(dataset => dataset.id),
-        settings: {},
-      };
-
-      await axios.post("/api/v1/apps", { ...qualityAgentData, ...createTenantFields(isSuperAdmin, createTenantId) });
-      toast.success(t("qualityAgentCreated"));
-      setTemplateDialogOpen(false);
-      setSelectedTemplate(null);
-      loadApps();
-    } catch (error: any) {
-      toast.error(error.response?.data?.detail || t("operationFailed"));
-    } finally {
-      setCreatingFromTemplate(false);
-    }
-  }, [loadApps, isSuperAdmin, createTenantId, createDatasets, t]);
-
-  // 选择模板
-  const handleSelectTemplate = useCallback((templateId: string) => {
-    setSelectedTemplate(templateId);
-  }, []);
-
-  // 创建选中的模板
-  const handleCreateSelectedTemplate = useCallback(async () => {
-    if (selectedTemplate === "quality-agent") {
-      await handleCreateQualityAgent();
-    }
-  }, [selectedTemplate, handleCreateQualityAgent]);
-
-  // 打开编辑对话框
-  const handleEdit = useCallback((app: App) => {
-    setEditingApp(app);
-    setEditTenantId(app.owner_tenant_id ? String(app.owner_tenant_id) : "");
-    const datasetIds = app.dataset_ids || [];
-    setFormData({
-      name: app.name,
-      description: app.description,
-      app_type: app.app_type,
-      platform: app.platform,
-      avatar_url: app.avatar_url ?? null,
-      ai_model: app.ai_model,
-      dataset_ids: datasetIds,
-      email: app.email || "",
-      settings: app.settings || {},
-      is_default: app.is_default || false,
-      visibility: app.visibility || "private",
-      owner_dept_id: app.owner_dept_id ?? null,
-    });
-
-    setDialogOpen(true);
-  }, []);
-
-  // 提交表单
-  const defaultOnlyEditing = !!editingApp && !canEditApp(editingApp, user, isSuperAdmin) &&
-    canManageTenantDefault(editingApp, user);
-
-  const defaultCandidate = !!editingApp && isTenantDefaultCandidate({ ...editingApp, ...formData });
-
   const handleSubmit = useCallback(async () => {
-    if (!editingApp && isSuperAdmin && !createTenantId) { toast.error(t("createTenantRequired")); return; }
-    if (!defaultOnlyEditing && formData.ai_model.startsWith("custom-") && (!modelAccess.includeCustom || !llmModels.some(model => model.code === formData.ai_model))) {
+    if (isSuperAdmin && !createTenantId) { toast.error(t("createTenantRequired")); return; }
+    if (formData.ai_model.startsWith("custom-") && (!modelAccess.includeCustom || !llmModels.some(model => model.code === formData.ai_model))) {
       toast.error(t("modelUnavailable")); return;
     }
     if (!formData.name.trim()) {
@@ -515,14 +385,6 @@ export default function AppsPage() {
 
     try {
       setSubmitting(true);
-      if (defaultOnlyEditing && editingApp) {
-        await axios.put(`/api/v1/apps/${editingApp.id}`, { is_default: !!formData.is_default });
-        toast.success(t("tenantDefaultUpdated"));
-        setDialogOpen(false);
-        await loadApps();
-        return;
-      }
-
       if (formData.visibility === "dept" && (
         departmentOptions.tenantId !== modelOwnerTenantId ||
         departmentOptions.status !== "ready" ||
@@ -532,26 +394,16 @@ export default function AppsPage() {
         return;
       }
 
-      const { owner_dept_id, dataset_ids, ...otherFormData } = formData;
+      const { owner_dept_id, ...otherFormData } = formData;
       const submitData = {
         ...otherFormData,
         ...(formData.visibility === "dept" ? { owner_dept_id } : {}),
-        ...(!editingApp ? { dataset_ids: [], settings: { ...formData.settings, auto_select_datasets: false } } : {}),
+        dataset_ids: [],
+        settings: { ...formData.settings, auto_select_datasets: false },
       };
 
-      if (!editingApp || !canManageTenantDefault(editingApp, user) ||
-        Boolean(submitData.is_default) === Boolean(editingApp.is_default)) delete submitData.is_default;
-      if (editingApp) {
-        // 更新
-        await axios.put(`/api/v1/apps/${editingApp.id}`, {
-          ...submitData,
-        });
-        toast.success(t("appUpdated"));
-      } else {
-        // 创建
-        await axios.post("/api/v1/apps", { ...submitData, ...createTenantFields(isSuperAdmin, createTenantId) });
-        toast.success(t("appCreated"));
-      }
+      await axios.post("/api/v1/apps", { ...submitData, ...createTenantFields(isSuperAdmin, createTenantId) });
+      toast.success(t("appCreated"));
       setDialogOpen(false);
       loadApps();
     } catch (error: any) {
@@ -566,25 +418,20 @@ export default function AppsPage() {
     } finally {
       setSubmitting(false);
     }
-  }, [formData, editingApp, loadApps, datasets, user, defaultOnlyEditing, isSuperAdmin, createTenantId, editTenantId, tenantChanged, llmModels, modelAccess.includeCustom, departmentOptions, modelOwnerTenantId, t, tc]);
+  }, [formData, loadApps, isSuperAdmin, createTenantId, llmModels, modelAccess.includeCustom, departmentOptions, modelOwnerTenantId, t, tc]);
 
-  // Tenant admins may open a default-only editor without gaining configuration/delete rights.
-  const defaultOnlyEditAction = (app: App) => !canEditApp(app, user, isSuperAdmin) &&
-    canManageTenantDefault(app, user) ? (
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon" onClick={(event) => {
-              event.stopPropagation();
-              handleEdit(app);
-            }} className="h-8 w-8" aria-label={tc("edit")}>
-              <Edit className="h-4 w-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{tc("edit")}</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    ) : null;
+  const detailsAction = (app: App) => {
+    const editable = canEditApp(app, user, isSuperAdmin) || canManageTenantDefault(app, user);
+    const label = editable ? tc("edit") : tc("view");
+    const Icon = editable ? Edit : Eye;
+    return (
+      <Button asChild variant="ghost" size="icon" className="h-8 w-8">
+        <Link href={`/apps/${app.id}`} title={label} aria-label={`${label} · ${app.name}`}>
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      </Button>
+    );
+  };
 
   // 提交应用审核（draft/rejected → pending_review；建即 draft，仅 owner 可测）
   const handleSubmitAppReview = useCallback(
@@ -616,39 +463,59 @@ export default function AppsPage() {
     }
   }, [deletingApp, loadApps, t]);
 
+  const chatAction = (app: App) => app.app_type === "Chat" && app.platform !== "Plugin" && (
+    <Button data-chat-action variant="ghost" size="sm" aria-label={t("startChat")} title={t("startChat")}
+      disabled={!user?.id}
+      className="h-8 px-2 transition-colors"
+      onClick={() => startChat(app)}>
+      <MessageCircle className="h-4 w-4" aria-hidden="true" />
+      <span>{t("chatAction")}</span>
+    </Button>
+  );
+
   return (
     <div className="container mx-auto p-6 space-y-6">
-      <Card className="border">
-        <CardHeader className="px-6 py-4 border-b">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-            <div className="space-y-1">
-              <CardTitle className="text-2xl font-bold text-foreground whitespace-nowrap">
-                {t("title")}
-              </CardTitle>
-              <p className="text-sm text-muted-foreground leading-relaxed">{t("description")}</p>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">{t("title")}</h1>
+          <p className="mt-2 text-muted-foreground">{t("description")}</p>
+        </div>
+        <div className="flex max-w-full flex-wrap items-center gap-2 sm:justify-end">
+            {/* 租户筛选：仅超管可见。
+                非超管本来就只拿得到自己租户的应用（后端收窄），给他一个
+                只有一个选项的下拉是噪音。 */}
+            {!workspace.enabled && isSuperAdmin && tenants.length > 0 && (
+              <Select value={tenantFilter} onValueChange={(value) => { setTenantFilter(value); setPage(1); }}>
+                <SelectTrigger className="h-9 w-[180px]">
+                  <SelectValue placeholder={t("filterByTenant")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("allTenants")}</SelectItem>
+                  {tenants.map((tn) => (
+                    <SelectItem key={tn.id} value={String(tn.id)}>
+                      {tn.name}
+                    </SelectItem>
+                  ))}
+                  {hasUnassigned && (
+                    <SelectItem value="none">{t("unassignedTenant")}</SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
+            )}
+            <div className="relative min-w-0 w-44 max-w-full">
+              <Search aria-hidden="true" className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+              <Input type="search" value={search} aria-label={t("searchEmployees")}
+                placeholder={t("searchEmployees")} className="h-9 pl-8"
+                onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
             </div>
-            <div className="flex flex-wrap gap-2 justify-end shrink-0">
-              {/* P5 开放自建：普通用户也可创建（建即 draft，走提交审核） */}
-              <Button onClick={handleCreate}>
-                <Plus className="h-4 w-4 mr-2" />
-                {t("createApp")}
-              </Button>
-              {isSuperAdmin && (
-                <>
-                  <Button variant="outline" onClick={handleCreateFromTemplate}>
-                    <FileText className="h-4 w-4 mr-2" />
-                    {t("appTemplate")}
-                  </Button>
-                  <Button variant="outline" onClick={() => setEmbedDialogOpen(true)}>
-                    <Code className="h-4 w-4 mr-2" />
-                    {t("websiteEmbed")}
-                  </Button>
-                </>
-              )}
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="p-6">
+            <Button variant="outline" size="icon" aria-label={t(viewMode === "grid" ? "showList" : "showCards")}
+              title={t(viewMode === "grid" ? "showList" : "showCards")}
+              onClick={() => setViewMode(viewMode === "grid" ? "table" : "grid")}>
+              {viewMode === "grid" ? <List className="h-4 w-4" /> : <LayoutGrid className="h-4 w-4" />}
+            </Button>
+            <Button onClick={handleCreate}><Plus className="h-4 w-4" />{tc("create")}</Button>
+        </div>
+      </header>
           {loading ? (
             <div className="flex flex-col justify-center items-center py-20 space-y-4">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -663,64 +530,9 @@ export default function AppsPage() {
                 <h3 className="text-lg font-semibold text-foreground">{t("noApps")}</h3>
                 <p className="text-sm text-muted-foreground max-w-md">{t("noAppsDesc")}</p>
               </div>
-              <Button onClick={handleCreate} size="lg" className="mt-4">
-                <Plus className="h-4 w-4 mr-2" />
-                {t("createApp")}
-              </Button>
             </div>
           ) : (
             <>
-              {/* 视图切换和统计信息 */}
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 pb-4 border-b">
-                <div className="flex items-center gap-4">
-                  <span className="text-sm font-medium text-muted-foreground">
-                    {t("totalApps", { count: visibleApps.length })}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* 租户筛选：仅超管可见。
-                      非超管本来就只拿得到自己租户的应用（后端收窄），给他一个
-                      只有一个选项的下拉是噪音。 */}
-                  {!workspace.enabled && isSuperAdmin && tenants.length > 0 && (
-                    <Select value={tenantFilter} onValueChange={(value) => { setTenantFilter(value); setPage(1); }}>
-                      <SelectTrigger className="h-9 w-[180px]">
-                        <SelectValue placeholder={t("filterByTenant")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">{t("allTenants")}</SelectItem>
-                        {tenants.map((tn) => (
-                          <SelectItem key={tn.id} value={String(tn.id)}>
-                            {tn.name}
-                          </SelectItem>
-                        ))}
-                        {hasUnassigned && (
-                          <SelectItem value="none">{t("unassignedTenant")}</SelectItem>
-                        )}
-                      </SelectContent>
-                    </Select>
-                  )}
-                  <div className="relative min-w-0 w-44 max-w-full">
-                    <Search aria-hidden="true" className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-                    <Input type="search" value={search} aria-label={t("searchEmployees")}
-                      placeholder={t("searchEmployees")} className="h-9 pl-8"
-                      onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
-                  </div>
-                  <Button
-                    variant={viewMode === "table" ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setViewMode("table")}
-                  >
-                    <List className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant={viewMode === "grid" ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setViewMode("grid")}
-                  >
-                    <LayoutGrid className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
               {/* 筛完一个都不剩，要说清是筛没了、不是没有应用 ——
                   否则用户会以为这个租户下的应用被删了。 */}
               {visibleApps.length === 0 ? (
@@ -761,10 +573,10 @@ export default function AppsPage() {
                         const PlatformIcon = platformIcons[app.platform] || Globe;
                         const header = groupHeaders?.get(app.id);
                         const row = (
-                          <TableRow key={app.id} className="hover:bg-muted/30 transition-colors">
+                          <TableRow key={app.id} className={`${styles.employee} hover:bg-muted/30 transition-colors ${app.status === "draft" ? styles.draft : ""}`}>
                             <TableCell>
                               <div className="flex items-center gap-3">
-                                <AppAvatar src={app.avatar_url} name={app.name} size={32} />
+                                <AppAvatar src={app.avatar_url} name={app.name} size={32} className={app.status === "draft" ? "grayscale" : undefined} />
                                 <div className="space-y-1 min-w-0">
                                 <div className="font-semibold flex items-center gap-2">
                                   {(app.visibility === "private" || app.visibility === "dept") && (
@@ -797,7 +609,7 @@ export default function AppsPage() {
                             </TableCell>
                             <TableCell>
                               {(() => {
-                                const badge = appStatusBadge(app.status);
+                                const badge = app.status === "draft" ? null : appStatusBadge(app.status);
                                 return badge ? (
                                   <Badge variant={badge.variant} className={badge.className}>
                                     {ts(badge.labelKey)}
@@ -842,11 +654,12 @@ export default function AppsPage() {
                             </TableCell>
                             <TableCell>
                               <span className="text-sm text-muted-foreground">
-                                {new Date(app.updated_at || app.created_at).toLocaleDateString()}
+                                {new Date(app.created_at).toLocaleDateString()}
                               </span>
                             </TableCell>
                             <TableCell className="text-right">
                               <div className="flex justify-end gap-1">
+                                {chatAction(app)}
                                 <TooltipProvider>
                                   <Tooltip>
                                     <TooltipTrigger asChild>
@@ -862,7 +675,7 @@ export default function AppsPage() {
                                         <Network className="h-4 w-4" />
                                       </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent>{t(app.settings?.workflow ? "workflowConfig" : "bindDefaultWorkflow")}</TooltipContent>
+                                    <TooltipContent>{t(app.settings?.workflow ? "workflowConfig" : "bindWorkflow")}</TooltipContent>
                                   </Tooltip>
                                 </TooltipProvider>
                                 {canSubmitAppReview(app) && (
@@ -873,7 +686,7 @@ export default function AppsPage() {
                                           variant="ghost"
                                           size="icon"
                                           onClick={() => handleSubmitAppReview(app)}
-                                          className="h-8 w-8 hover:bg-blue-500/10 hover:text-blue-600"
+                                          data-review-action className="h-8 w-8 text-primary hover:bg-primary/10"
                                         >
                                           <Send className="h-4 w-4" />
                                         </Button>
@@ -882,43 +695,26 @@ export default function AppsPage() {
                                     </Tooltip>
                                   </TooltipProvider>
                                 )}
-                                {defaultOnlyEditAction(app)}
+                                {detailsAction(app)}
                                 {canEditApp(app, user, isSuperAdmin) && (
-                                  <>
-                                    <TooltipProvider>
-                                      <Tooltip>
-                                        <TooltipTrigger asChild>
-                                          <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            onClick={() => handleEdit(app)}
-                                            className="h-8 w-8 hover:bg-primary/10 hover:text-primary"
-                                          >
-                                            <Edit className="h-4 w-4" />
-                                          </Button>
-                                        </TooltipTrigger>
-                                        <TooltipContent>{tc("edit")}</TooltipContent>
-                                      </Tooltip>
-                                    </TooltipProvider>
-                                    <TooltipProvider>
-                                      <Tooltip>
-                                        <TooltipTrigger asChild>
-                                          <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            onClick={() => {
-                                              setDeletingApp(app);
-                                              setDeleteConfirmOpen(true);
-                                            }}
-                                            className="h-8 w-8 hover:bg-destructive/10 hover:text-destructive"
-                                          >
-                                            <Trash2 className="h-4 w-4" />
-                                          </Button>
-                                        </TooltipTrigger>
-                                        <TooltipContent>{tc("delete")}</TooltipContent>
-                                      </Tooltip>
-                                    </TooltipProvider>
-                                  </>
+                                  <TooltipProvider>
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <Button
+                                          variant="ghost"
+                                          size="icon"
+                                          onClick={() => {
+                                            setDeletingApp(app);
+                                            setDeleteConfirmOpen(true);
+                                          }}
+                                          className="h-8 w-8 hover:bg-destructive/10 hover:text-destructive"
+                                        >
+                                          <Trash2 className="h-4 w-4" />
+                                        </Button>
+                                      </TooltipTrigger>
+                                      <TooltipContent>{tc("delete")}</TooltipContent>
+                                    </Tooltip>
+                                  </TooltipProvider>
                                 )}
                               </div>
                             </TableCell>
@@ -945,21 +741,15 @@ export default function AppsPage() {
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                   {renderApps.map((app) => {
-                    const isDefault = app.is_default;
                     const header = groupHeaders?.get(app.id);
                     const card = (
                       <Card
                         key={app.id}
-                        onClick={() => router.push(`/apps/${app.id}`)}
-                        className={`hover:shadow-lg transition-all duration-200 border-2 cursor-pointer flex flex-col h-full ${
-                          isDefault
-                            ? "bg-primary/5 border-primary/40 hover:border-primary/60"
-                            : "opacity-60 hover:opacity-100 focus-within:opacity-100 hover:border-primary/20"
-                        }`}
+                        className={`${styles.employee} ${app.status === "draft" ? styles.draft : ""} border-2 flex flex-col h-full hover:bg-primary/5 hover:border-primary/40 hover:shadow-lg motion-safe:transition-[background-color,border-color,box-shadow] motion-safe:duration-200`}
                       >
                         <CardHeader className="pb-3">
                           <div className="flex items-start gap-3">
-                            <AppAvatar src={app.avatar_url} name={app.name} size={44} />
+                            <AppAvatar src={app.avatar_url} name={app.name} size={44} className={app.status === "draft" ? "grayscale" : undefined} />
                             <div className="space-y-2 flex-1 min-w-0">
                               {/* 「默认」跟在名称后面，与表格视图一致（那边一直是内联的，
                                   只有卡片单独占一行）。
@@ -971,7 +761,7 @@ export default function AppsPage() {
                                     <VisibilityIcon visibility={app.visibility} />
                                   </span>
                                 )}
-                                <CardTitle className="text-lg font-bold truncate hover:text-primary transition-colors">
+                                <CardTitle className="text-lg font-bold truncate">
                                   {app.name}
                                 </CardTitle>
                                 {app.is_default && (
@@ -993,7 +783,7 @@ export default function AppsPage() {
                         </CardHeader>
                         <CardContent className="flex flex-col flex-grow">
                           {(() => {
-                            const badge = appStatusBadge(app.status);
+                            const badge = app.status === "draft" ? null : appStatusBadge(app.status);
                             return badge ? (
                               <div className="mb-4">
                                 <Badge variant={badge.variant} className={badge.className}>
@@ -1031,22 +821,7 @@ export default function AppsPage() {
                           </div>
                           <div className="flex items-center justify-between pt-2 border-t mt-auto">
                             <div>
-                              {app.app_type === "Chat" && app.platform !== "Plugin" && (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  aria-label={t("startChat")}
-                                  title={t("startChat")}
-                                  disabled={!user?.id}
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    startChat(app);
-                                  }}
-                                  className="h-8 w-8"
-                                >
-                                  <MessageCircle className="h-4 w-4" />
-                                </Button>
-                              )}
+                              {chatAction(app)}
                             </div>
                             <div className="flex gap-1">
                               <TooltipProvider>
@@ -1055,8 +830,7 @@ export default function AppsPage() {
                                     <Button
                                       variant="ghost"
                                       size="icon"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
+                                      onClick={() => {
                                         setWorkflowApp(app);
                                         setWorkflowDialogOpen(true);
                                       }}
@@ -1065,7 +839,7 @@ export default function AppsPage() {
                                       <Network className="h-4 w-4" />
                                     </Button>
                                   </TooltipTrigger>
-                                  <TooltipContent>{t(app.settings?.workflow ? "workflowConfig" : "bindDefaultWorkflow")}</TooltipContent>
+                                  <TooltipContent>{t(app.settings?.workflow ? "workflowConfig" : "bindWorkflow")}</TooltipContent>
                                 </Tooltip>
                               </TooltipProvider>
                               {canSubmitAppReview(app) && (
@@ -1075,11 +849,8 @@ export default function AppsPage() {
                                       <Button
                                         variant="ghost"
                                         size="icon"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleSubmitAppReview(app);
-                                        }}
-                                        className="h-8 w-8"
+                                        onClick={() => handleSubmitAppReview(app)}
+                                        data-review-action className="h-8 w-8 text-primary hover:bg-primary/10"
                                       >
                                         <Send className="h-4 w-4" />
                                       </Button>
@@ -1088,47 +859,26 @@ export default function AppsPage() {
                                   </Tooltip>
                                 </TooltipProvider>
                               )}
-                              {defaultOnlyEditAction(app)}
-                                {canEditApp(app, user, isSuperAdmin) && (
-                                <>
-                                  <TooltipProvider>
-                                    <Tooltip>
-                                      <TooltipTrigger asChild>
-                                        <Button
-                                          variant="ghost"
-                                          size="icon"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleEdit(app);
-                                          }}
-                                          className="h-8 w-8"
-                                        >
-                                          <Edit className="h-4 w-4" />
-                                        </Button>
-                                      </TooltipTrigger>
-                                      <TooltipContent>{tc("edit")}</TooltipContent>
-                                    </Tooltip>
-                                  </TooltipProvider>
-                                  <TooltipProvider>
-                                    <Tooltip>
-                                      <TooltipTrigger asChild>
-                                        <Button
-                                          variant="ghost"
-                                          size="icon"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            setDeletingApp(app);
-                                            setDeleteConfirmOpen(true);
-                                          }}
-                                          className="h-8 w-8 text-destructive hover:text-destructive"
-                                        >
-                                          <Trash2 className="h-4 w-4" />
-                                        </Button>
-                                      </TooltipTrigger>
-                                      <TooltipContent>{tc("delete")}</TooltipContent>
-                                    </Tooltip>
-                                  </TooltipProvider>
-                                </>
+                              {detailsAction(app)}
+                              {canEditApp(app, user, isSuperAdmin) && (
+                                <TooltipProvider>
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        onClick={() => {
+                                          setDeletingApp(app);
+                                          setDeleteConfirmOpen(true);
+                                        }}
+                                        className="h-8 w-8 text-destructive hover:text-destructive"
+                                      >
+                                        <Trash2 className="h-4 w-4" />
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent>{tc("delete")}</TooltipContent>
+                                  </Tooltip>
+                                </TooltipProvider>
                               )}
                             </div>
                           </div>
@@ -1155,51 +905,37 @@ export default function AppsPage() {
                   })}
                 </div>
               )}
-              {pages > 1 && (
                 <nav aria-label={t("pagination")} className="mt-4 flex items-center justify-end gap-3 border-t pt-4">
+                  <span className="mr-auto text-sm text-muted-foreground">{t("totalApps", { count: visibleApps.length })}</span>
                   <Button variant="outline" size="sm" disabled={currentPage === 1}
                     onClick={() => setPage(currentPage - 1)}>{tp("prevPage")}</Button>
                   <span aria-live="polite" className="text-sm tabular-nums">{currentPage} / {pages}</span>
                   <Button variant="outline" size="sm" disabled={currentPage === pages}
                     onClick={() => setPage(currentPage + 1)}>{tp("nextPage")}</Button>
                 </nav>
-              )}
             </>
           )}
-        </CardContent>
-      </Card>
 
-      {/* 创建/编辑对话框 */}
+      {/* 创建数字员工 */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader className="pb-4 border-b">
-            {editingApp && (
-              <p className="self-end pr-6 text-xs text-muted-foreground" title={t("lastUpdated")}>
-                {t("lastUpdated")}: {new Date(editingApp.updated_at || editingApp.created_at).toLocaleString()}
-              </p>
-            )}
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                {editingApp ? (
-                  <Edit className="h-5 w-5 text-primary" />
-                ) : (
-                  <Plus className="h-5 w-5 text-primary" />
-                )}
+                <Plus className="h-5 w-5 text-primary" />
               </div>
               <div>
                 <DialogTitle className="text-2xl font-bold">
-                  {editingApp ? t("editApp") : t("createApp")}
+                  {t("createApp")}
                 </DialogTitle>
                 <p className="text-sm text-muted-foreground mt-1">
-                  {defaultOnlyEditing ? t("setAsDefaultDesc") : editingApp ? t("modifyAppConfig") : t("createNewApp")}
+                  {t("createNewApp")}
                 </p>
               </div>
             </div>
           </DialogHeader>
           <div className="space-y-6 py-6">
-            {!defaultOnlyEditing && <>
             {tenantSelector}
-            {tenantChanged && <p className="text-sm text-muted-foreground">{t("editTenantMigrationNotice")}</p>}
             <div className="space-y-2">
               <Label htmlFor="name" className="text-sm font-semibold">
                 {t("appNameRequired")}
@@ -1236,10 +972,7 @@ export default function AppsPage() {
               />
             </div>
 
-
-
-            </>}
-            {!defaultOnlyEditing && <div className="space-y-2">
+            <div className="space-y-2">
               <Label>{t("visibilityLabel")}</Label>
               <Select value={formData.visibility} onValueChange={(visibility) => setFormData({ ...formData, visibility })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -1247,8 +980,8 @@ export default function AppsPage() {
                   {["private", "dept", "tenant", "public"].map((value) => <SelectItem key={value} value={value}>{t(`visibilityOptions.${value}`)}</SelectItem>)}
                 </SelectContent>
               </Select>
-            </div>}
-            {!defaultOnlyEditing && formData.visibility === "dept" && <div className="space-y-2">
+            </div>
+            {formData.visibility === "dept" && <div className="space-y-2">
               <Label htmlFor="visible-department">{t("visibleDepartment")} *</Label>
               <Select
                 value={formData.owner_dept_id ? String(formData.owner_dept_id) : ""}
@@ -1269,28 +1002,6 @@ export default function AppsPage() {
                 departmentOptions.items.length === 0 ?
                 <p className="text-sm text-muted-foreground">{t("departmentsEmpty")}</p> : null}
             </div>}
-            {!tenantChanged && canManageTenantDefault(editingApp, user) && <div className="space-y-3 p-4 rounded-lg border bg-muted/30">
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="is_default"
-                  disabled={!defaultCandidate && !formData.is_default}
-                  checked={formData.is_default || false}
-                  onCheckedChange={(checked) =>
-                    setFormData({ ...formData, is_default: checked === true })
-                  }
-                />
-                <Label
-                  htmlFor="is_default"
-                  className="text-sm font-semibold leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-                >
-                  {t("setAsDefault")}
-                </Label>
-              </div>
-              <p className="text-xs text-muted-foreground ml-6">{t("setAsDefaultDesc")}</p>
-              {!defaultCandidate && <p className="text-xs text-muted-foreground ml-6">{t("defaultUnavailable")}</p>}
-            </div>}
-
-            {!defaultOnlyEditing && <>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div className="space-y-2">
                 <Label className="text-sm font-semibold">{t("appType")}</Label>
@@ -1482,7 +1193,6 @@ export default function AppsPage() {
               />
             </div>
 
-            </>}
           </div>
           <DialogFooter className="pt-4 border-t gap-2">
             <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={submitting}>
@@ -1494,8 +1204,6 @@ export default function AppsPage() {
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                   {tc("processing")}
                 </>
-              ) : editingApp ? (
-                t("saveChanges")
               ) : (
                 t("createApp")
               )}
@@ -1547,10 +1255,6 @@ export default function AppsPage() {
           await axios.put(`/api/v1/apps/${workflowApp.id}`, { settings });
           setWorkflowApp((app) => app ? { ...app, settings } : app);
           setApps((apps) => apps.map((app) => app.id === workflowApp.id ? { ...app, settings } : app));
-          if (editingApp?.id === workflowApp.id) {
-            setEditingApp((app) => app ? { ...app, settings } : app);
-            setFormData((form) => ({ ...form, settings }));
-          }
         }}
         onSave={async (workflow: WorkflowConfig) => {
           if (!workflowApp || !canEditApp(workflowApp, user, isSuperAdmin)) return;
@@ -1592,222 +1296,9 @@ export default function AppsPage() {
           await axios.put(`/api/v1/apps/${workflowApp.id}`, updateData);
 
           setWorkflowApp((app) => app ? { ...app, ...updateData } : app);
-          if (editingApp?.id === workflowApp.id) {
-            setEditingApp((app) => app ? { ...app, ...updateData } : app);
-            setFormData((form) => ({ ...form, ...updateData }));
-          }
           await loadApps();
         }}
       />
-
-      {/* 应用模板选择对话框 */}
-      <Dialog open={templateDialogOpen} onOpenChange={setTemplateDialogOpen}>
-        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold">{t("selectTemplate")}</DialogTitle>
-            <p className="text-sm text-muted-foreground">{t("selectTemplateDesc")}</p>
-          </DialogHeader>
-          <div className="space-y-6 py-4">
-            {tenantSelector}
-            <div className="grid gap-6">
-              <Card
-                className={`cursor-pointer transition-all duration-200 hover:shadow-lg hover:border-primary ${
-                  creatingFromTemplate
-                    ? "opacity-50 pointer-events-none"
-                    : selectedTemplate === "quality-agent"
-                      ? "border-primary bg-primary/10 shadow-lg"
-                      : "hover:bg-primary/5"
-                }`}
-                onClick={() => handleSelectTemplate("quality-agent")}
-              >
-                <CardContent className="p-6">
-                  <div className="flex items-start justify-between">
-                    <div className="space-y-3 flex-1">
-                      <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center">
-                          <Network className="h-6 w-6 text-primary" />
-                        </div>
-                        <div>
-                          <h3 className="font-bold text-xl text-foreground">{t("qualityAgent")}</h3>
-                          <p className="text-sm text-primary font-medium">
-                            {t("qualityAgentSubtitle")}
-                          </p>
-                        </div>
-                      </div>
-
-                      <p className="text-muted-foreground leading-relaxed">
-                        {t("qualityAgentDesc")}
-                      </p>
-
-                      <div className="flex flex-wrap gap-2">
-                        <Badge variant="secondary" className="bg-primary/10 text-primary">
-                          {t("aiClassification")}
-                        </Badge>
-                        <Badge variant="secondary" className="bg-success/10 text-success">
-                          {t("multiPlatformInput")}
-                        </Badge>
-                        <Badge variant="secondary" className="bg-orange-100 text-orange-800">
-                          {t("manualReview")}
-                        </Badge>
-                        <Badge variant="secondary" className="bg-purple-100 text-purple-800">
-                          {t("qmsIntegration")}
-                        </Badge>
-                      </div>
-                    </div>
-
-                    <div className="ml-6 w-80">
-                      <div className="bg-muted rounded-lg p-4">
-                        <h4 className="font-semibold text-sm text-foreground mb-3">
-                          {t("workflowProcess")}
-                        </h4>
-                        <div className="space-y-2 text-xs">
-                          <div className="flex items-center gap-2">
-                            <div className="w-2 h-2 bg-primary rounded-full"></div>
-                            <span className="text-muted-foreground">{t("workflowDescLine1")}</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <div className="w-2 h-2 bg-success rounded-full"></div>
-                            <span className="text-muted-foreground">{t("workflowDescLine2")}</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <div className="w-2 h-2 bg-warning rounded-full"></div>
-                            <span className="text-muted-foreground">{t("workflowDescLine3")}</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-4 border-t">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                        <span>• {t("autoClassification")}</span>
-                        <span>• {t("multiPlatformSupport")}</span>
-                        <span>• {t("manualReview")}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {selectedTemplate === "quality-agent" && (
-                          <div className="flex items-center gap-1 text-primary">
-                            <div className="w-2 h-2 bg-primary rounded-full"></div>
-                            <span className="text-sm font-medium">{t("selected")}</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setTemplateDialogOpen(false)}
-              disabled={creatingFromTemplate}
-            >
-              {tc("cancel")}
-            </Button>
-            <Button
-              onClick={handleCreateSelectedTemplate}
-              disabled={!selectedTemplate || creatingFromTemplate}
-            >
-              {creatingFromTemplate ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  {t("creating")}
-                </>
-              ) : (
-                t("createApp")
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* 网站嵌入集成对话框 */}
-      <Dialog open={embedDialogOpen} onOpenChange={setEmbedDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader className="pb-4 border-b">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                <Code className="h-5 w-5 text-primary" />
-              </div>
-              <div>
-                <DialogTitle className="text-xl font-bold">{t("embedIntegration")}</DialogTitle>
-                <p className="text-sm text-muted-foreground mt-1">{t("embedIntegrationDesc")}</p>
-              </div>
-            </div>
-          </DialogHeader>
-          <div className="space-y-6 py-6">
-            <div className="space-y-2">
-              <Label className="text-sm font-semibold">{t("selectAppToEmbed")}</Label>
-              <Select value={embedAppId} onValueChange={setEmbedAppId}>
-                <SelectTrigger>
-                  <SelectValue placeholder={t("selectAppToEmbedPlaceholder")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {apps.map((app) => (
-                    <SelectItem key={app.id} value={app.id.toString()}>
-                      {app.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-3">
-              <div className="text-sm text-muted-foreground">{t("embedCodeDesc")}</div>
-              <div className="relative">
-                <div className="bg-muted rounded-lg p-4 border-2 border-dashed">
-                  <pre className="text-xs overflow-auto font-mono leading-relaxed">
-                    {(() => {
-                      const selectedApp = apps.find((a) => a.id.toString() === embedAppId);
-                      const datasetId = selectedApp?.dataset_ids?.[0] || "";
-                      const appId = selectedApp?.id || "";
-                      return `${t("embedCodeComment1")}
-<script src="https://cdn.ragents.net/chatbot.js"
-  data-app-id="${appId}"
-  data-dataset-id="${datasetId}"
-  data-user-token="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.demo.token"
-></script>
-${t("embedCodeComment2")}`;
-                    })()}
-                  </pre>
-                </div>
-              </div>
-            </div>
-          </div>
-          <DialogFooter className="pt-4 border-t gap-2">
-            <Button variant="outline" onClick={() => setEmbedDialogOpen(false)}>
-              {tc("close")}
-            </Button>
-            <Button
-              onClick={async () => {
-                const selectedApp = apps.find((a) => a.id.toString() === embedAppId);
-                const datasetId = selectedApp?.dataset_ids?.[0] || "";
-                const appId = selectedApp?.id || "";
-                const code = `${t("embedCodeComment1")}
-<script src="https://cdn.ragents.net/chatbot.js"
-  data-app-id="${appId}"
-  data-dataset-id="${datasetId}"
-  data-user-token="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.demo.token"
-></script>
-${t("embedCodeComment2")}`;
-                try {
-                  await navigator.clipboard.writeText(code);
-                  toast.success(tc("copiedToClipboard"));
-                } catch {
-                  toast.error(tc("copyFailed"));
-                }
-              }}
-              className="min-w-[120px]"
-            >
-              <Code className="h-4 w-4 mr-2" />
-              {tc("copyCode")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
     </div>
   );

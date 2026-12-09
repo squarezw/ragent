@@ -105,6 +105,37 @@ export const generateDefaultWorkflow = (app: Partial<AppWithWorkflow>): Workflow
   };
 };
 
+/** Reuse the employee's platform, model and knowledge bindings in the quality review flow. */
+type QualityLabel = Extract<keyof typeof import("@/messages/en/apps.json"), `qualityFlow${string}`>;
+
+export function generateQualityWorkflow(app: Partial<AppWithWorkflow>, t: (key: QualityLabel) => string): WorkflowConfig {
+  const flow = generateDefaultWorkflow(app);
+  const ai = flow.nodes.find(node => node.type === "aiNode")!;
+  ai.data = { ...ai.data, name: t("qualityFlowQualityClassification"), agentType: "quality_classify" };
+  flow.nodes.find(node => node.type === "outputNode")!.position.x = 930;
+  flow.nodes.push(
+    { id: "wechat", type: "inputNode", position: { x: 50, y: 320 },
+      data: { name: t("qualityFlowWechatWork"), platform: "Wechat" } },
+    { id: "email", type: "inputNode", position: { x: 50, y: 480 },
+      data: { name: t("qualityFlowEmail"), platform: "Web" } },
+    { id: "review", type: "humanNode", position: { x: 470, y: 150 },
+      data: { name: t("qualityFlowQeConfirmation"), operator: t("qualityFlowQualityEngineer"),
+        detail: t("qualityFlowQeConfirmDetail"), phase: t("qualityFlowManualReview") } },
+    { id: "qms", type: "systemNode", position: { x: 700, y: 150 },
+      data: { name: t("qualityFlowQmsSystem"), systemType: "database",
+        operation: t("qualityFlowDataEntry"), detail: t("qualityFlowQmsDetail") } },
+  );
+  flow.edges = flow.edges.filter(edge => edge.id !== "e-ai-output");
+  flow.edges.push(
+    { id: "wechat-ai", source: "wechat", sourceHandle: "out", target: ai.id, targetHandle: "in" },
+    { id: "email-ai", source: "email", sourceHandle: "out", target: ai.id, targetHandle: "in" },
+    { id: "ai-review", source: ai.id, sourceHandle: "out", target: "review", targetHandle: "in" },
+    { id: "review-qms", source: "review", sourceHandle: "out", target: "qms", targetHandle: "in" },
+    { id: "qms-output", source: "qms", sourceHandle: "out", target: "output-1", targetHandle: "in" },
+  );
+  return flow;
+}
+
 /**
  * 从工作流配置同步到表单数据
  */

@@ -75,3 +75,8 @@ test("SELECT 里的每个 cs.* 列都在 GROUP BY 里", () => {
   const missing = [...new Set(selected)].filter((c) => !grouped.has(c));
   assert.deepEqual(missing, [], `这些 cs 列在 SELECT 里但不在 GROUP BY 里：${missing}`);
 });
+
+test("派活先选择点击的员工，再走显式新会话入口", () => {
+  const handler = read("app/apps/page.tsx").split("const startChat = ")[1]?.split("\n  };")[0] ?? "";
+  assert.match(handler, /localStorage\.setItem\(key, String\(app\.id\)\)[\s\S]*router\.push\("\/chat\?new=1"\)/);
+});

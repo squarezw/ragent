@@ -1,0 +1,44 @@
+.draft {
+  color: hsl(var(--muted-foreground));
+  background-color: hsl(var(--background));
+  border-color: hsl(var(--border));
+}
+.draft :is(img, svg, span, p, h3, a, button, div):not([data-review-action], [data-review-action] *) {
+  color: hsl(var(--muted-foreground));
+}
+.draft img, .draft [role="img"], .draft [aria-hidden], .draft [class*="bg-"]:not([data-review-action]), .draft button:not([data-review-action]) {
+  filter: grayscale(1);
+}
+.draft [data-review-action] {
+  color: hsl(var(--primary-foreground));
+  background: hsl(var(--primary));
+}
+
+.employee:hover [data-chat-action]:enabled,
+.employee [data-chat-action]:focus-visible {
+  background-color: transparent;
+  color: hsl(var(--primary));
+  filter: none;
+}
+
+.employee:hover [data-chat-action]:enabled svg,
+.employee [data-chat-action]:focus-visible svg {
+  color: inherit;
+  fill: currentColor;
+  filter: none;
+}
+
+/* Reserve the label's space so revealing Chat never shifts nearby controls. */
+@media (hover: hover) and (pointer: fine) {
+  .employee [data-chat-action] span {
+    opacity: 0;
+  }
+  .employee:hover [data-chat-action] span,
+  .employee:focus-within [data-chat-action] span {
+    opacity: 1;
+  }
+}
+.employee:hover [data-chat-action]:enabled span,
+.employee [data-chat-action]:focus-visible span {
+  color: inherit;
+}

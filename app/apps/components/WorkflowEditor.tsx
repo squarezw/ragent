@@ -44,6 +44,7 @@ import { useTenantModelCatalog } from "@/hooks/useTenantModelCatalog";
 import { DEFAULT_LLM_MODEL_CODE } from "@/lib/llmModels";
 import {
   generateDefaultWorkflow,
+  generateQualityWorkflow,
   generateNodeId,
   generateEdgeId,
   calculateNodePosition,
@@ -92,6 +93,8 @@ export default function WorkflowEditor({
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [selectedNode, setSelectedNode] = useState<WorkflowNode | null>(null);
   const [saving, setSaving] = useState(false);
+  const ta = useTranslations("apps");
+  const [preset, setPreset] = useState("default");
   const [bound, setBound] = useState(false);
   const mutationPending = useRef(false);
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
@@ -101,6 +104,7 @@ export default function WorkflowEditor({
   useEffect(() => {
     if (open && app) {
       const workflow = app.settings?.workflow;
+      setPreset("default");
       setBound(!!workflow);
       setNodes((workflow?.nodes || []) as Node[]);
       setEdges((workflow?.edges || []) as Edge[]);
@@ -196,7 +200,7 @@ export default function WorkflowEditor({
 
   const handleBind = () => {
     if (!app || !isSuperAdmin || mutationPending.current) return;
-    const workflow = generateDefaultWorkflow(app);
+    const workflow = preset === "quality" ? generateQualityWorkflow(app, ta) : generateDefaultWorkflow(app);
     setNodes(workflow.nodes as Node[]);
     setEdges(workflow.edges as Edge[]);
     setBound(true);
@@ -308,7 +312,7 @@ export default function WorkflowEditor({
           <div className="flex items-center justify-between">
             <div>
               <DialogTitle>
-                {t(bound ? "workflowEditor" : "bindDefaultWorkflow")} - {app.name}
+                {bound ? t("workflowEditor") : ta("bindWorkflow")} - {app.name}
               </DialogTitle>
               <p className="text-sm text-muted-foreground mt-1">{t(bound ? "editorDesc" : "noWorkflowDesc")}</p>
             </div>
@@ -339,7 +343,17 @@ export default function WorkflowEditor({
         {!bound ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-4 text-muted-foreground">
             <p>{t("noWorkflowDesc")}</p>
-            {isSuperAdmin && <Button onClick={handleBind}>{t("bindDefaultWorkflow")}</Button>}
+            {isSuperAdmin && (
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <select aria-label={ta("bindWorkflow")} className="h-9 rounded-md border bg-background px-3 text-foreground"
+                  value={preset} onChange={event => setPreset(event.target.value)}>
+                  <option value="default">{ta("defaultWorkflowChoice")}</option>
+                  <option value="quality">{ta("qualityWorkflowChoice")}</option>
+                  <option disabled>{ta("customWorkflowPending")}</option>
+                </select>
+                <Button onClick={handleBind}>{ta("bindWorkflow")}</Button>
+              </div>
+            )}
           </div>
         ) : <><div className="flex flex-1 overflow-hidden">
           {/* 节点工具栏 */}

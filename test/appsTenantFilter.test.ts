@@ -30,19 +30,15 @@ test("筛选作用于渲染列表，而不是只改了数字", () => {
   // 语义没变时假红。要守的是「筛选进得了渲染」，不是叫什么。
   assert.equal((src.match(/\{renderApps\.map\(/g) || []).length, 2,
     "表格视图与网格视图都要用同一个渲染源");
-  assert.match(src, /renderApps: visibleApps/,
-    "不分组时渲染源必须就是 visibleApps —— 否则筛选进不了渲染");
-  assert.match(src, /groupAppsByTenant\(visibleApps/,
-    "分组也必须从 visibleApps 出发，不能拿未筛选的 apps");
+  assert.match(src, /orderEmployees\(visibleApps\)/);
   assert.match(src, /count: visibleApps\.length/, "统计数字要跟着筛选走");
 });
 
-test("嵌入对话框仍列全部应用", () => {
-  // 那个下拉是「选一个应用去嵌入」，与当前筛选无关。
-  // 跟着筛选走的话，筛了租户 A 就嵌不了租户 B 的应用。
-  const src = read(PAGE);
-  const seg = src.slice(src.indexOf("selectAppToEmbed"));
-  assert.match(seg, /\{apps\.map\(/, "嵌入下拉必须用未筛选的 apps");
+test("网站嵌入关联当前配置页的员工", () => {
+  const detail = read("app/apps/[id]/page.tsx");
+  assert.match(detail, /value="embed"/);
+  assert.match(detail, /embedPending", \{ name: appInfo.name/);
+  assert.doesNotMatch(read(PAGE), /selectAppToEmbed/);
 });
 
 test("未归属选项只在真的存在未归属应用时出现", () => {

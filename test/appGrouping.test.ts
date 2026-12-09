@@ -1,61 +1,26 @@
-/**
- * 数字员工列表的租户分组（2026-09-03）。
- *
- * 分组错了不会报错，只会让人在错误的组里找员工——尤其「未归属」那类，
- * 混进某个真实租户下面等于谎报归属。
- */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { groupAppsByTenant } from "../lib/appGrouping.ts";
 import { readFileSync } from "node:fs";
+import { orderEmployees } from "../lib/appGrouping.ts";
 
-const names = new Map([[1, "牟其科技"], [2, "紫丹"]]);
-const app = (id: number, t: number | null) => ({ id, owner_tenant_id: t });
-
-test("按租户分组，组内顺序原样保留", () => {
-  // 后端已按「默认置顶 + 更新时间倒序」排好；这里再排一次就是把规则复制到
-  // 第二个地方，两边迟早分叉
-  const g = groupAppsByTenant([app(5, 1), app(3, 1), app(9, 1)], names, "未归属");
-  assert.equal(g.length, 1);
-  assert.deepEqual(g[0].apps.map((a) => a.id), [5, 3, 9]);
+const employee = (id: number, visibility?: string, is_default = false) => ({
+  id, visibility, is_default, created_at: new Date(2026, 0, id).toISOString(),
 });
 
-test("组的顺序 = 各组第一个应用的出现顺序（即最近更新的租户在前）", () => {
-  const g = groupAppsByTenant([app(1, 2), app(2, 1), app(3, 2)], names, "未归属");
-  assert.deepEqual(g.map((x) => x.tenantId), [2, 1]);
-  assert.deepEqual(g[0].apps.map((a) => a.id), [1, 3]);
+test("默认员工只出现一次，公开、租户、部门与私有各按创建时间倒序", () => {
+  const apps = [employee(5, "private"), employee(9, "dept"), employee(2, "public"),
+    employee(4, "private", true), employee(8, "tenant"), employee(7, "public"),
+    employee(1, "tenant"), employee(3, "dept"), employee(6, "private")];
+  const { sorted, sharedCount } = orderEmployees(apps);
+  assert.equal(sharedCount, 7);
+  assert.deepEqual(sorted.map(app => app.id), [4, 7, 2, 8, 1, 9, 3, 6, 5]);
+  assert.equal(apps[0].id, 5);
 });
 
-test("未归属排在最后，无论它在原数组里多靠前", () => {
-  // 它是「待处理」而不是一个真实租户，摆在最前会挤掉真正在用的租户
-  const g = groupAppsByTenant([app(1, null), app(2, 1)], names, "未归属");
-  assert.deepEqual(g.map((x) => x.tenantId), [1, null]);
-  assert.equal(g[1].label, "未归属");
-});
-
-test("undefined 与 null 的 owner_tenant_id 归同一组", () => {
-  // 后端两种都可能给：字段缺失 vs 显式 null。分成两组会出现两个「未归属」
-  const g = groupAppsByTenant(
-    [{ id: 1 }, { id: 2, owner_tenant_id: null }], names, "未归属");
-  assert.equal(g.length, 1);
-  assert.deepEqual(g[0].apps.map((a) => a.id), [1, 2]);
-});
-
-test("租户名查不到时回退成「租户 #id」，不留空标题", () => {
-  // 租户被删、或租户列表没拉到时，一组应用挂在空白标题下看不出归属
-  const g = groupAppsByTenant([app(1, 99)], names, "未归属");
-  assert.equal(g[0].label, "租户 #99");
-});
-
-test("空输入给空数组", () => {
-  assert.deepEqual(groupAppsByTenant([], names, "未归属"), []);
-});
-
-test("每个应用只出现一次", () => {
-  const apps = [app(1, 1), app(2, 2), app(3, null), app(4, 1)];
-  const g = groupAppsByTenant(apps, names, "未归属");
-  const ids = g.flatMap((x) => x.apps.map((a) => a.id)).sort();
-  assert.deepEqual(ids, [1, 2, 3, 4]);
+test("缺失可见性的存量员工进入私有区，空结果正常分页", () => {
+  const legacy = employee(1);
+  assert.deepEqual(orderEmployees([legacy]), { sorted: [legacy], sharedCount: 0 });
+  assert.deepEqual(orderEmployees([]), { sorted: [], sharedCount: 0 });
 });
 
 test("表格组头的 colSpan 与表头列数一致", () => {
@@ -80,43 +45,24 @@ test("卡片组头横跨整行，且不依赖 Tailwind 生成的类", () => {
     "又用回了 col-span-full——它依赖 Tailwind 扫描，失效时不报错");
 });
 
-test("同一租户的应用不连续时，分组结果仍把它们收在一起", () => {
-  // 真实数据就是这样：列表按更新时间排，某个租户的两个应用中间隔着别的租户。
-  // 初版只算组头、照旧渲染原扁平列表，于是后面那张卡挂在了上一个组头下面 ——
-  // 组头是对的、归属是错的，比不分组更糟，而且肉眼很难发现。
-  const apps = [
-    app(1, 2),   // 新加坡
-    app(2, 6),   // AI预审
-    app(3, 5),   // 测试中心
-    app(4, 2),   // 新加坡 —— 与 app(1) 中间隔了两个租户
-  ];
-  const g = groupAppsByTenant(apps, new Map([[2, "新加坡"], [5, "测试中心"], [6, "AI预审"]]), "未归属");
-  const sg = g.find((x) => x.tenantId === 2)!;
-  assert.deepEqual(sg.apps.map((a) => a.id), [1, 4], "同租户的两个应用没被收在一起");
-  // 展平后必须按组连续，否则渲染时又会挂错组头
-  const flat = g.flatMap((x) => x.apps.map((a) => a.id));
-  assert.deepEqual(flat, [1, 4, 2, 3], "展平顺序不是按组连续的");
+test("显示创建日期，与区块内排序一致", () => {
+  const src = readFileSync(new URL("../app/apps/page.tsx", import.meta.url), "utf-8");
+  assert.match(src, /new Date\(app\.created_at\)\.toLocaleDateString\(\)/);
 });
 
-test("渲染源是分组展平后的数组，不是原扁平列表", () => {
-  // 这是上面那个 bug 的接线侧：分组算对了，但渲染时用错数组一样会挂错组头
-  const src = readFileSync(new URL("../app/apps/page.tsx", import.meta.url), "utf-8");
-  assert.ok(!src.includes("{visibleApps.map((app) => {"),
-    "还在直接渲染 visibleApps —— 同租户不连续时卡片会挂到错误的组头下");
-  assert.equal((src.match(/\{renderApps\.map\(\(app\) => \{/g) ?? []).length, 2,
-    "两处渲染（表格 / 卡片）都要用 renderApps");
-  // 关键：分组分支必须把 groups 展平后交给渲染。只把 renderApps 指回原扁平
-  // 列表就退回了本次的 bug —— 组头位置算对了，卡片却挂在错误的租户名下。
-  assert.match(src, /renderApps: groups\.flatMap\(/,
-    "分组时渲染源必须是 groups 展平的结果，不能是原扁平列表");
-});
-
-test("列表显示的日期与排序依据是同一个字段", () => {
-  // 排序按 updated_at、卡片显示 created_at，用户就无法从界面判断排序对不对——
-  // 这次正是因此被误判成「排序坏了」。
-  const src = readFileSync(new URL("../app/apps/page.tsx", import.meta.url), "utf-8");
-  assert.ok(!/new Date\(app\.created_at\)\.toLocaleDateString\(\)/.test(src),
-    "列表还在显示创建时间，而排序按的是更新时间");
-  assert.match(src, /app\.updated_at \|\| app\.created_at/,
-    "显示更新时间时要对 null 兜底（updated_at 可空）");
+test("cards use explicit detail links and chat actions support pointer, keyboard and touch", () => {
+  const page = readFileSync(new URL("../app/apps/page.tsx", import.meta.url), "utf8");
+  const card = page.match(/<Card\s[^>]*>/)?.[0];
+  assert.ok(card);
+  assert.doesNotMatch(card, /onClick|cursor-pointer/);
+  for (const style of ["hover:bg-primary/5", "hover:border-primary/40", "hover:shadow-lg"]) {
+    assert.ok(card.includes(style), style);
+  }
+  assert.equal(page.split("{detailsAction(app)}").length - 1, 2);
+  assert.match(page, /href=\{`\/apps\/\$\{app.id\}`\}/);
+  assert.match(page, /editable \? Edit : Eye/);
+  assert.match(page, /<MessageCircle[^>]*\/>\s*<span>\{t\("chatAction"\)\}<\/span>/);
+  const css = readFileSync(new URL("../app/apps/employees.module.css", import.meta.url), "utf8");
+  assert.match(css, /@media \(hover: hover\) and \(pointer: fine\)/);
+  assert.match(css, /:focus-within \[data-chat-action\] span/);
 });
