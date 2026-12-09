@@ -3,24 +3,24 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { orderEmployees } from "../lib/appGrouping.ts";
 
-const employee = (id: number, visibility?: string, is_default = false) => ({
-  id, visibility, is_default, created_at: new Date(2026, 0, id).toISOString(),
+const employee = (id: number, visibility?: string, is_default = false, user_id: number | null = 42) => ({
+  id, user_id, visibility, is_default, created_at: new Date(2026, 0, id).toISOString(),
 });
 
 test("默认员工只出现一次，公开、租户、部门与私有各按创建时间倒序", () => {
-  const apps = [employee(5, "private"), employee(9, "dept"), employee(2, "public"),
+  const apps = [employee(5, "private", false, 7), employee(9, "dept"), employee(2, "public", false, 7),
     employee(4, "private", true), employee(8, "tenant"), employee(7, "public"),
     employee(1, "tenant"), employee(3, "dept"), employee(6, "private")];
-  const { sorted, sharedCount } = orderEmployees(apps);
-  assert.equal(sharedCount, 7);
-  assert.deepEqual(sorted.map(app => app.id), [4, 7, 2, 8, 1, 9, 3, 6, 5]);
+  const { sorted, mineCount } = orderEmployees(apps, 42);
+  assert.equal(mineCount, 7);
+  assert.deepEqual(sorted.map(app => app.id), [4, 7, 8, 1, 9, 3, 6, 2, 5]);
   assert.equal(apps[0].id, 5);
 });
 
-test("缺失可见性的存量员工进入私有区，空结果正常分页", () => {
-  const legacy = employee(1);
-  assert.deepEqual(orderEmployees([legacy]), { sorted: [legacy], sharedCount: 0 });
-  assert.deepEqual(orderEmployees([]), { sorted: [], sharedCount: 0 });
+test("缺失创建者的可见员工进入共享区，空结果正常分页", () => {
+  const legacy = employee(1, undefined, false, null);
+  assert.deepEqual(orderEmployees([legacy], 42), { sorted: [legacy], mineCount: 0 });
+  assert.deepEqual(orderEmployees([], 42), { sorted: [], mineCount: 0 });
 });
 
 test("表格组头的 colSpan 与表头列数一致", () => {

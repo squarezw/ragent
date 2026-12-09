@@ -1,7 +1,7 @@
 {
   "employeeSettings": "员工设置",
   "sharedEmployees": "共享",
-  "privateEmployees": "私有",
+  "myEmployees": "我创建的",
   "showList": "切换到列表",
   "showCards": "切换到卡片",
   "bindWorkflow": "绑定工作流",

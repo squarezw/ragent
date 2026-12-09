@@ -30,7 +30,7 @@ test("筛选作用于渲染列表，而不是只改了数字", () => {
   // 语义没变时假红。要守的是「筛选进得了渲染」，不是叫什么。
   assert.equal((src.match(/\{renderApps\.map\(/g) || []).length, 2,
     "表格视图与网格视图都要用同一个渲染源");
-  assert.match(src, /orderEmployees\(visibleApps\)/);
+  assert.match(src, /orderEmployees\(visibleApps, user\?\.id\)/);
   assert.match(src, /count: visibleApps\.length/, "统计数字要跟着筛选走");
 });
 

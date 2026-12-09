@@ -10,19 +10,23 @@
   filter: grayscale(1);
 }
 .draft [data-review-action] {
-  color: hsl(var(--primary-foreground));
-  background: hsl(var(--primary));
+  color: hsl(var(--muted-foreground));
+  background-color: transparent;
 }
 
 .employee:hover [data-chat-action]:enabled,
-.employee [data-chat-action]:focus-visible {
+.employee [data-chat-action]:focus-visible,
+.draft:hover [data-review-action]:enabled,
+.draft [data-review-action]:focus-visible {
   background-color: transparent;
   color: hsl(var(--primary));
   filter: none;
 }
 
 .employee:hover [data-chat-action]:enabled svg,
-.employee [data-chat-action]:focus-visible svg {
+.employee [data-chat-action]:focus-visible svg,
+.draft:hover [data-review-action]:enabled svg,
+.draft [data-review-action]:focus-visible svg {
   color: inherit;
   fill: currentColor;
   filter: none;

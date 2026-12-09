@@ -179,17 +179,17 @@ export default function AppsPage() {
   const hasUnassigned = useMemo(() => apps.some((a) => !a.owner_tenant_id), [apps]);
 
   const { orderedApps, groupHeaders } = useMemo(() => {
-    const { sorted, sharedCount } = orderEmployees(visibleApps);
+    const { sorted, mineCount } = orderEmployees(visibleApps, user?.id);
     const headers = new Map<number, { label: string; count: number }>();
     sorted.forEach((app, index) => {
-      if (index === sharedCount || index % APPS_PER_PAGE === 0) {
-        headers.set(app.id, index < sharedCount
-          ? { label: t("sharedEmployees"), count: sharedCount }
-          : { label: t("privateEmployees"), count: sorted.length - sharedCount });
+      if (index === mineCount || index % APPS_PER_PAGE === 0) {
+        headers.set(app.id, index < mineCount
+          ? { label: t("myEmployees"), count: mineCount }
+          : { label: t("sharedEmployees"), count: sorted.length - mineCount });
       }
     });
     return { orderedApps: sorted, groupHeaders: headers };
-  }, [visibleApps, t]);
+  }, [visibleApps, user?.id, t]);
   const pages = Math.max(1, Math.ceil(orderedApps.length / APPS_PER_PAGE));
   const currentPage = Math.min(page, pages);
   const renderApps = orderedApps.slice((currentPage - 1) * APPS_PER_PAGE, currentPage * APPS_PER_PAGE);
@@ -686,7 +686,7 @@ export default function AppsPage() {
                                           variant="ghost"
                                           size="icon"
                                           onClick={() => handleSubmitAppReview(app)}
-                                          data-review-action className="h-8 w-8 text-primary hover:bg-primary/10"
+                                          data-review-action aria-label={ts("submitReview")} className="h-8 w-8"
                                         >
                                           <Send className="h-4 w-4" />
                                         </Button>
@@ -850,7 +850,7 @@ export default function AppsPage() {
                                         variant="ghost"
                                         size="icon"
                                         onClick={() => handleSubmitAppReview(app)}
-                                        data-review-action className="h-8 w-8 text-primary hover:bg-primary/10"
+                                        data-review-action aria-label={ts("submitReview")} className="h-8 w-8"
                                       >
                                         <Send className="h-4 w-4" />
                                       </Button>
