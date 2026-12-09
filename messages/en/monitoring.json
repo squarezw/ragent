@@ -12,6 +12,7 @@
   "statusAlert": "Alert",
   "statusWarning": "Warning",
   "systemNormal": "System Normal",
+  "metricsUnavailable": "Metrics unavailable",
   "cpuUsage": "CPU Usage",
   "memoryUsage": "Memory Usage",
   "gpuUsage": "GPU Usage",

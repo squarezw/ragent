@@ -12,6 +12,7 @@
   "statusAlert": "告警",
   "statusWarning": "警告",
   "systemNormal": "系统正常",
+  "metricsUnavailable": "指标暂不可用",
   "cpuUsage": "CPU使用率",
   "memoryUsage": "内存使用率",
   "gpuUsage": "GPU使用率",
