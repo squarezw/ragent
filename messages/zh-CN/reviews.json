@@ -12,6 +12,7 @@
   "submitter": "提交人",
   "submittedAt": "提交时间",
   "viewDiff": "查看对照",
+  "previewFailed": "无法加载数字员工详情",
   "viewDetail": "查看详情",
   "approve": "通过",
   "reject": "驳回",
@@ -38,6 +39,5 @@
   "noReviewLog": "暂无审核记录",
   "noComment": "（未填写理由）",
   "reviewLogLoadFailed": "审核记录加载失败",
-  "selfReviewHint": "自己提交的内容需由其他管理员审核",
   "executableAssets": "含 {count} 个可执行资产"
 }

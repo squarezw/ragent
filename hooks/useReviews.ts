@@ -3,7 +3,7 @@ import { useTranslations } from "next-intl";
 import axios from "@/lib/axios";
 import { toast } from "sonner";
 import { unwrapReviewLog } from "@/lib/reviewLog";
-import { unwrapPendingReviews } from "@/lib/reviewQueue";
+import { reviewPreviewUrl, unwrapPendingReviews } from "@/lib/reviewQueue";
 import type { ReviewPayload, ReviewTargetType } from "@/types/review";
 
 const fetcher = async (url: string) => {
@@ -62,11 +62,12 @@ export const usePendingReviews = (enabled: boolean) => {
 export const useReviewLog = (
   targetType: ReviewTargetType,
   targetId: number | null,
-  enabled: boolean
+  enabled: boolean,
+  previewTenantId?: number
 ) => {
   const { data, error, isLoading } = useSWR(
     enabled && targetId != null
-      ? `/api/v1/reviews/log?target_type=${targetType}&target_id=${targetId}`
+      ? previewTenantId ? reviewPreviewUrl("log", targetType, targetId, previewTenantId) : `/api/v1/reviews/log?target_type=${targetType}&target_id=${targetId}`
       : null,
     fetcher,
     {

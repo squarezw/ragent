@@ -12,6 +12,7 @@
   "submitter": "Submitter",
   "submittedAt": "Submitted At",
   "viewDiff": "View Diff",
+  "previewFailed": "Could not load the digital employee preview",
   "viewDetail": "View Detail",
   "approve": "Approve",
   "reject": "Reject",
@@ -38,6 +39,5 @@
   "noReviewLog": "No review records yet",
   "noComment": "(no reason provided)",
   "reviewLogLoadFailed": "Failed to load review records",
-  "selfReviewHint": "Content you submitted must be reviewed by another admin",
   "executableAssets": "{count} executable assets"
 }

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FileCode2, Loader2, Settings2 } from "lucide-react";
+import { reviewPreviewUrl } from "@/lib/reviewQueue";
 import axios from "@/lib/axios";
 import {
   diffExecConfig,
@@ -22,6 +23,7 @@ interface SkillDiffDialogProps {
   skillId: number | null;
   /** 对话框标题里的 skill 名称 */
   skillName?: string;
+  previewTenantId?: number;
   onOpenChange: (open: boolean) => void;
 }
 
@@ -230,6 +232,7 @@ function ExecConfigColumn({
 export default function SkillDiffDialog({
   skillId,
   skillName,
+  previewTenantId,
   onOpenChange,
 }: SkillDiffDialogProps) {
   const t = useTranslations("skills");
@@ -247,7 +250,7 @@ export default function SkillDiffDialog({
     setLoading(true);
     setFailed(false);
     axios
-      .get(`/api/v1/skills/${skillId}/diff`, { suppressErrorToast: true } as any)
+      .get(previewTenantId ? reviewPreviewUrl("diff", "skill", skillId, previewTenantId) : `/api/v1/skills/${skillId}/diff`, { suppressErrorToast: true } as any)
       .then((res) => {
         if (cancelled) return;
         setDiff(parseSkillDiff(res.data));
@@ -262,7 +265,7 @@ export default function SkillDiffDialog({
     return () => {
       cancelled = true;
     };
-  }, [skillId]);
+  }, [skillId, previewTenantId]);
 
   const assetKindLabel = (kind: string) => {
     switch (kind) {

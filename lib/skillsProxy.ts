@@ -17,6 +17,8 @@ export interface SkillsProxyOptions {
   allow: Method[];
   /** 需要透传的 query 参数名白名单（req.query 里还混着动态路由段，不能整体转发） */
   passQuery?: string[];
+  /** Review previews read the target tenant under the same authenticated user's permissions. */
+  previewTenantId?: string;
   /** 期望纯文本响应（如 export 的 SKILL.md / Agent.md） */
   text?: boolean;
   /** 二进制响应（zip 等）：按字节透传，并把 Content-Disposition 一起带回给浏览器 */
@@ -50,7 +52,7 @@ export async function proxySkillsApi(
   const apiKey = req.headers["x-api-key"];
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   {
-    const selected = req.headers["x-workspace-tenant-id"];
+    const selected = method === "GET" && options.previewTenantId ? options.previewTenantId : req.headers["x-workspace-tenant-id"];
     if (typeof selected !== "string" || !/^[1-9]\d*$/.test(selected))
       return res.status(409).json({ detail: { code: "WORKSPACE_TENANT_REQUIRED" } });
     headers["X-Workspace-Tenant-ID"] = selected;

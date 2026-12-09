@@ -64,7 +64,9 @@ export function canPublishSkill(
 ): boolean {
   if (!skill) return false;
   if (isSuperAdmin) return true;
-  return isTenantAdmin && canManageSkillLifecycle(skill, user, false, true, operationTenantId);
+  return isTenantAdmin && !skill.is_managed && user?.tenant_id != null &&
+    user.tenant_id === skill.owner_tenant_id &&
+    (operationTenantId === undefined || operationTenantId === skill.owner_tenant_id);
 }
 
 /** Git 同步、迁移、提交审核等操作保留原权限。 */

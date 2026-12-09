@@ -114,3 +114,11 @@ test("publish permission preserves non-super review scope and other operations",
   assert.equal(canManageSkillLifecycle({ is_managed: true }, superAdmin, true, false), false);
   assert.equal(canManageSkillLifecycle({ owner_tenant_id: 20 }, superAdmin, true, false, 10), false);
 });
+
+test("租户管理员作为作者也只能直接发布本租户 Skill", () => {
+  const author = { id: 42, tenant_id: 1 };
+  for (const tenant of [2, null]) {
+    assert.equal(canPublishSkill({ user_id: 42, owner_tenant_id: tenant }, author, false, true), false);
+  }
+  assert.equal(canPublishSkill({ user_id: 42, owner_tenant_id: 1 }, author, false, true), true);
+});

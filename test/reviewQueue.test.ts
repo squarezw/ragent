@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isSelfReview, unwrapPendingReviews } from "../lib/reviewQueue.ts";
+import { reviewPreviewUrl, unwrapPendingReviews } from "../lib/reviewQueue.ts";
 
 test("unwrapPendingReviews 后端实际形状：合并 items 按 target_type 拆分", () => {
   const result = unwrapPendingReviews({
@@ -14,6 +14,7 @@ test("unwrapPendingReviews 后端实际形状：合并 items 按 target_type 拆
         name: "weekly-report",
         display_name: "周报",
         user_id: 42,
+        owner_tenant_id: 9,
         submitter_name: "test",
         submitted_at: "2026-07-25T01:00:00Z",
         executable: true,
@@ -28,6 +29,7 @@ test("unwrapPendingReviews 后端实际形状：合并 items 按 target_type 拆
   assert.equal(result.apps.length, 1);
   assert.equal(result.skills[0].display_name, "周报");
   assert.equal(result.skills[0].user_id, 42);
+  assert.equal(result.skills[0].owner_tenant_id, 9);
   assert.equal(result.skills[0].submitter, "test");
   assert.equal(result.skills[1].user_id, null);
   assert.equal(result.skills[1].submitter, undefined);
@@ -73,21 +75,7 @@ test("unwrapPendingReviews 容错：空/非对象返回空队列", () => {
   assert.deepEqual(unwrapPendingReviews("oops"), { skills: [], apps: [], total: 0 });
 });
 
-test("isSelfReview 同人且非超管为真", () => {
-  assert.equal(isSelfReview(42, 42, false), true);
-});
-
-test("isSelfReview 超管审自己允许（返回 false 不隐藏按钮）", () => {
-  assert.equal(isSelfReview(42, 42, true), false);
-});
-
-test("isSelfReview 不同人为假", () => {
-  assert.equal(isSelfReview(42, 7, false), false);
-});
-
-test("isSelfReview 任一 id 缺失不拦（交给后端兜底）", () => {
-  assert.equal(isSelfReview(undefined, 42, false), false);
-  assert.equal(isSelfReview(null, 42, false), false);
-  assert.equal(isSelfReview(42, undefined, false), false);
-  assert.equal(isSelfReview(42, null, false), false);
+test("预览缓存按目标租户和条目区分", () => {
+  assert.notEqual(reviewPreviewUrl("log", "skill", 7, 1), reviewPreviewUrl("log", "skill", 7, 2));
+  assert.notEqual(reviewPreviewUrl("log", "app", 7, 1), reviewPreviewUrl("log", "skill", 7, 1));
 });
