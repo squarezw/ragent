@@ -57,7 +57,6 @@ export default function SkillDetailPage({ params }: { params: Promise<{ id: stri
 
   // P5：具备审核权者直接发布（自审即过），普通用户走提交审核
   const canViewContent = skill?.can_view_content === true;
-  const canReview = checkSuperAdmin(user) || checkTenantAdmin(user);
   // Source visibility comes only from the backend's creator/system-super/owner-tenant-admin capability.
   // Editing additionally retains the existing lifecycle/workspace checks.
   const canEditAssets = canViewContent && canEditSkill(skill, user, checkSuperAdmin(user), checkTenantAdmin(user), workspace.enabled ? workspace.tenant?.id ?? null : undefined);
@@ -141,7 +140,7 @@ export default function SkillDetailPage({ params }: { params: Promise<{ id: stri
       <SkillEditor
         skill={skill}
         saving={saving}
-        canReview={canReview}
+        canReview={canPublish}
         readOnly={!canEditAssets}
         canManageLifecycle={canManageLifecycle}
         canPublish={canPublish}

@@ -1,5 +1,10 @@
 "use client";
 
+import useSWR from "swr";
+import axios from "@/lib/axios";
+import { useWorkspace } from "@/app/components/WorkspaceProvider";
+import { reviewPreviewUrl } from "@/lib/reviewQueue";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -29,7 +34,6 @@ import SkillDiffDialog from "@/app/skills/components/SkillDiffDialog";
 import { usePendingReviews } from "@/hooks/useReviews";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { checkSuperAdmin, checkTenantAdmin } from "@/lib/clientPermissions";
-import { isSelfReview } from "@/lib/reviewQueue";
 import type { PendingReviewApp, PendingReviewSkill } from "@/types/review";
 
 /** 驳回弹窗当前指向的对象 */
@@ -41,6 +45,7 @@ interface RejectTarget {
 
 /** 审核记录弹窗当前指向的对象 */
 interface LogTarget {
+  tenantId?: number;
   kind: "skills" | "apps";
   id: number;
   name: string;
@@ -48,6 +53,7 @@ interface LogTarget {
 
 export default function ReviewsPage() {
   const router = useRouter();
+  const workspace = useWorkspace();
   const t = useTranslations("reviews");
   const tc = useTranslations("common");
   const { user, loading: userLoading } = useCurrentUser();
@@ -59,6 +65,11 @@ export default function ReviewsPage() {
   const [rejectTarget, setRejectTarget] = useState<RejectTarget | null>(null);
   const [logTarget, setLogTarget] = useState<LogTarget | null>(null);
   const [diffSkill, setDiffSkill] = useState<PendingReviewSkill | null>(null);
+  const [preview, setPreview] = useState<{ id: number; name: string; tenantId: number } | null>(null);
+  const appPreview = useSWR(preview ? reviewPreviewUrl("detail", "app", preview.id, preview.tenantId) : null,
+    async (url: string) => (await axios.get<{ description?: string; agent_md?: string }>(url)).data);
+  const previewTenant = (ownerTenantId?: number | null) =>
+    isSuper && workspace.enabled && ownerTenantId && ownerTenantId !== workspace.tenant?.id ? ownerTenantId : undefined;
   // 行内通过按钮的进行中标记（kind-id）
   const [approvingKey, setApprovingKey] = useState<string | null>(null);
 
@@ -87,10 +98,9 @@ export default function ReviewsPage() {
     kind: "skills" | "apps",
     id: number,
     name: string,
-    submitterId?: number | null
+    ownerTenantId?: number | null
   ) => {
-    // 审核人不能审自己提交的对象（超管除外，后端违者 403）
-    const selfReview = isSelfReview(user?.id, submitterId, isSuper);
+    const tenantId = previewTenant(ownerTenantId);
     return (
       <div className="flex items-center justify-end gap-2">
         <Button
@@ -98,7 +108,7 @@ export default function ReviewsPage() {
           size="sm"
           title={t("reviewLogTooltip")}
           aria-label={t("reviewLogTooltip")}
-          onClick={() => setLogTarget({ kind, id, name })}
+          onClick={() => setLogTarget({ kind, id, name, tenantId })}
         >
           <History className="h-4 w-4" />
         </Button>
@@ -111,35 +121,29 @@ export default function ReviewsPage() {
             {t("viewDiff")}
           </Button>
         ) : (
-          <Button variant="outline" size="sm" onClick={() => router.push(`/apps/${id}`)}>
+          <Button variant="outline" size="sm" onClick={() => tenantId ? setPreview({ id, name, tenantId }) : router.push(`/apps/${id}`)}>
             {t("viewDetail")}
           </Button>
         )}
-        {selfReview ? (
-          <span className="text-xs text-muted-foreground">{t("selfReviewHint")}</span>
-        ) : (
-          <>
-            <Button
-              size="sm"
-              onClick={() => handleApprove(kind, id)}
-              disabled={approvingKey === `${kind}-${id}`}
-            >
-              {approvingKey === `${kind}-${id}` ? (
-                <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-              ) : (
-                <CheckCircle2 className="h-4 w-4 mr-1" />
-              )}
-              {t("approve")}
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => setRejectTarget({ kind, id, name })}
-            >
-              {t("reject")}
-            </Button>
-          </>
-        )}
+        <Button
+          size="sm"
+          onClick={() => handleApprove(kind, id)}
+          disabled={approvingKey === `${kind}-${id}`}
+        >
+          {approvingKey === `${kind}-${id}` ? (
+            <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 mr-1" />
+          )}
+          {t("approve")}
+        </Button>
+        <Button
+          variant="destructive"
+          size="sm"
+          onClick={() => setRejectTarget({ kind, id, name })}
+        >
+          {t("reject")}
+        </Button>
       </div>
     );
   };
@@ -205,7 +209,7 @@ export default function ReviewsPage() {
                           {formatDate(skill.submitted_at)}
                         </TableCell>
                         <TableCell className="text-right">
-                          {renderActions("skills", skill.id, skill.name, skill.user_id)}
+                          {renderActions("skills", skill.id, skill.name, skill.owner_tenant_id)}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -245,7 +249,7 @@ export default function ReviewsPage() {
                           {formatDate(app.submitted_at)}
                         </TableCell>
                         <TableCell className="text-right">
-                          {renderActions("apps", app.id, app.name, app.user_id)}
+                          {renderActions("apps", app.id, app.name, app.owner_tenant_id)}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -256,6 +260,18 @@ export default function ReviewsPage() {
           </Card>
         </>
       )}
+
+      <Dialog open={!!preview} onOpenChange={(open) => !open && setPreview(null)}>
+        <DialogContent className="max-h-[80vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>{preview?.name}</DialogTitle></DialogHeader>
+          {appPreview.error ? <p role="alert">{t("previewFailed")}</p> : appPreview.isLoading ? <p>{tc("loading")}</p> : (
+            <>
+              <p>{appPreview.data?.description}</p>
+              <pre className="whitespace-pre-wrap break-words">{appPreview.data?.agent_md}</pre>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* 驳回（理由必填） */}
       <ReviewRejectDialog
@@ -272,6 +288,7 @@ export default function ReviewsPage() {
       <SkillDiffDialog
         skillId={diffSkill?.id ?? null}
         skillName={diffSkill?.name}
+        previewTenantId={previewTenant(diffSkill?.owner_tenant_id)}
         onOpenChange={(open) => !open && setDiffSkill(null)}
       />
 
@@ -280,6 +297,7 @@ export default function ReviewsPage() {
         targetType={logTarget?.kind === "apps" ? "app" : "skill"}
         targetId={logTarget?.id ?? null}
         targetName={logTarget?.name}
+        previewTenantId={logTarget?.tenantId}
         onOpenChange={(open) => !open && setLogTarget(null)}
       />
     </div>

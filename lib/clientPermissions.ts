@@ -57,10 +57,10 @@ export function canManageOrganization(user: any): boolean {
 }
 
 // 检查用户是否可以管理租户
-export function canManageTenant(user: any, tenantId: number): boolean {
+export function canManageTenant(user: any, tenantId: number | null | undefined): boolean {
   if (checkSuperAdmin(user)) return true;
 
-  if (checkTenantAdmin(user) && user.tenant_id === tenantId) return true;
+  if (tenantId != null && checkTenantAdmin(user) && user.tenant_id === tenantId) return true;
 
   return false;
 }

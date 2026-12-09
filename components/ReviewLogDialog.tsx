@@ -22,6 +22,7 @@ interface ReviewLogDialogProps {
   targetId: number | null;
   /** 对话框描述用的目标名称 */
   targetName?: string;
+  previewTenantId?: number;
   onOpenChange: (open: boolean) => void;
 }
 
@@ -36,11 +37,12 @@ export default function ReviewLogDialog({
   targetType,
   targetId,
   targetName,
+  previewTenantId,
   onOpenChange,
 }: ReviewLogDialogProps) {
   const t = useTranslations("reviews");
   const open = targetId !== null;
-  const { items, loading, error } = useReviewLog(targetType, targetId, open);
+  const { items, loading, error } = useReviewLog(targetType, targetId, open, previewTenantId);
   const [historyExpanded, setHistoryExpanded] = useState(false);
 
   // 每次打开收起历史记录

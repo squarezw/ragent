@@ -1,4 +1,4 @@
-// P5 待审队列数据整形 + 自审判定（纯函数，hooks / 页面共用，可单测）
+// P5 待审队列数据整形（纯函数，hooks / 页面共用，可单测）
 
 import type { PendingReviewApp, PendingReviews, PendingReviewSkill } from "@/types/review";
 
@@ -9,6 +9,7 @@ interface MergedPendingItem {
   name?: unknown;
   display_name?: unknown;
   user_id?: unknown;
+  owner_tenant_id?: unknown;
   submitter_name?: unknown;
   submitted_at?: unknown;
   executable?: unknown;
@@ -20,6 +21,7 @@ function toEntry(item: MergedPendingItem): PendingReviewSkill & PendingReviewApp
     id: typeof item.id === "number" ? item.id : Number(item.id),
     name: typeof item.name === "string" ? item.name : "",
     display_name: typeof item.display_name === "string" ? item.display_name : undefined,
+    owner_tenant_id: typeof item.owner_tenant_id === "number" ? item.owner_tenant_id : null,
     user_id: typeof item.user_id === "number" ? item.user_id : null,
     submitter: typeof item.submitter_name === "string" ? item.submitter_name : undefined,
     submitted_at: typeof item.submitted_at === "string" ? item.submitted_at : undefined,
@@ -51,16 +53,7 @@ export function unwrapPendingReviews(data: unknown): PendingReviews {
   return { skills, apps, total };
 }
 
-/**
- * 自审判定：审核人不能审自己提交的对象（超管除外，后端违者 403）。
- * 任一 id 缺失时返回 false（信息不足不拦，交给后端兜底）。
- */
-export function isSelfReview(
-  currentUserId: number | null | undefined,
-  submitterId: number | null | undefined,
-  isSuperAdmin: boolean
-): boolean {
-  if (isSuperAdmin) return false;
-  if (typeof currentUserId !== "number" || typeof submitterId !== "number") return false;
-  return currentUserId === submitterId;
+export function reviewPreviewUrl(view: "detail" | "diff" | "log", kind: "app" | "skill", id: number, tenantId: number) {
+  const query = new URLSearchParams({ view, target_type: kind, target_id: String(id), tenant_id: String(tenantId) });
+  return `/api/v1/reviews/preview?${query}`;
 }

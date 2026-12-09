@@ -8,7 +8,8 @@ export interface PendingReviewSkill {
   name: string;
   display_name?: string;
   submitter?: string;
-  /** 提交人（作者/owner）用户ID，自审判定用 */
+  owner_tenant_id?: number | null;
+  /** 提交人（作者/owner）用户ID */
   user_id?: number | null;
   submitted_at?: string;
   /** P8a：是否带 exec 配置（可执行 skill） */
@@ -22,7 +23,8 @@ export interface PendingReviewApp {
   id: number;
   name: string;
   submitter?: string;
-  /** 提交人（作者/owner）用户ID，自审判定用 */
+  owner_tenant_id?: number | null;
+  /** 提交人（作者/owner）用户ID */
   user_id?: number | null;
   submitted_at?: string;
 }

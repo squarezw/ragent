@@ -64,9 +64,8 @@ import AppAvatar from "../components/AppAvatar";
 import ReviewLogDialog from "@/components/ReviewLogDialog";
 import ReviewRejectDialog from "@/components/ReviewRejectDialog";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { checkSuperAdmin, checkTenantAdmin } from "@/lib/clientPermissions";
+import { canManageTenant, checkSuperAdmin, checkTenantAdmin } from "@/lib/clientPermissions";
 import { canEditApp } from "@/lib/appPermissions";
-import { isSelfReview } from "@/lib/reviewQueue";
 import { REVIEW_STATUSES, appStatusBadge, type ReviewStatus } from "@/lib/reviewStatus";
 import axios from "@/lib/axios";
 import { toast } from "sonner";
@@ -321,12 +320,10 @@ export default function AppDetailPage({ params }: { params: Promise<{ id: string
       : null;
   // published 不出徽标（正常终态且无出口动作，规则见 lib/reviewStatus.ts）
   const statusBadge = appStatusBadge(appInfo.status);
-  const canReview = checkSuperAdmin(user) || checkTenantAdmin(user);
+  const canReview = canManageTenant(user, appInfo.owner_tenant_id);
   // 绑工具/改配置 = owner 或超管（与后端 require_app_owner_or_super 同规矩）
   const canEditThisApp = canEditApp(appInfo, user, checkSuperAdmin(user));
   const canEditToolConfig = canEditThisApp && (checkSuperAdmin(user) || checkTenantAdmin(user));
-  // 审核人不能审自己提交的对象（超管除外，后端违者 403）
-  const selfReview = isSelfReview(user?.id, appInfo.user_id, checkSuperAdmin(user));
   // 状态徽标并入基本信息首行；动作/提示另起一行，且只在真有内容时渲染
   // 提交审核按钮已移到标题右侧，草稿态下这条 footer 便没有内容了——留着就是一条
   // 空的分隔线。rejected 仍要留：那里有"查看驳回理由"的链接，塞不进 hover。
@@ -527,29 +524,25 @@ export default function AppDetailPage({ params }: { params: Promise<{ id: string
             {reviewFooterVisible && (
               <div className="col-span-2 md:col-span-3 lg:col-span-6 pt-2 border-t">
                 <div className="flex items-center gap-2 flex-wrap">
-                  {status === "pending_review" &&
-                    canReview &&
-                    (selfReview ? (
-                      <span className="text-xs text-muted-foreground">{tr("selfReviewHint")}</span>
-                    ) : (
-                      <>
-                        <Button
-                          size="sm"
-                          onClick={() => handleReview(true)}
-                          disabled={reviewActionPending}
-                        >
-                          {tr("approve")}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          onClick={() => setRejectDialogOpen(true)}
-                          disabled={reviewActionPending}
-                        >
-                          {tr("reject")}
-                        </Button>
-                      </>
-                    ))}
+                  {status === "pending_review" && canReview && (
+                    <>
+                      <Button
+                        size="sm"
+                        onClick={() => handleReview(true)}
+                        disabled={reviewActionPending}
+                      >
+                        {tr("approve")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => setRejectDialogOpen(true)}
+                        disabled={reviewActionPending}
+                      >
+                        {tr("reject")}
+                      </Button>
+                    </>
+                  )}
                 </div>
                 {/* 被驳回：提示 + 驳回理由入口（审核日志弹窗，惰性拉取） */}
                 {status === "rejected" && (
