@@ -3,7 +3,6 @@
 import { use, useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { presentationModeLabel } from "@/lib/appTrigger";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAppSkills } from "@/hooks/useAppSkills";
@@ -60,7 +59,9 @@ import AppSkillsSection from "../components/AppSkillsSection";
 import AppKnowledgeBindingsEditor from "../components/AppKnowledgeBindingsEditor";
 import AppSkillDiagnostics from "../components/AppSkillDiagnostics";
 import AgentMdEditor from "../components/AgentMdEditor";
-import AppAvatar from "../components/AppAvatar";
+import EmployeeIdentityField from "../components/EmployeeIdentityField";
+import EmployeeSettings from "../components/EmployeeSettings";
+import { canManageTenantDefault } from "@/lib/tenantDefaultApp";
 import ReviewLogDialog from "@/components/ReviewLogDialog";
 import ReviewRejectDialog from "@/components/ReviewRejectDialog";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
@@ -88,6 +89,8 @@ function toolTypeClass(toolType: string) {
 }
 
 interface AppInfo {
+  email?: string | null;
+  is_default?: boolean;
   can_transfer_tenant?: boolean;
   can_manage_config?: boolean;
   tenant_transfer?: { transfer_id: string; rollback_eligible: boolean } | null;
@@ -452,17 +455,15 @@ export default function AppDetailPage({ params }: { params: Promise<{ id: string
 
       {appInfo.app_type === "Custom" && (canEditThisApp || !!appInfo.dataset_bindings?.length) && knowledgeBindingsCard}
 
-      {/* 应用基本信息（Custom 应用直接进自定义视图，不展示这块元信息）*/}
-      {appInfo.app_type !== "Custom" && (
-        <Card>
+      <Card>
           <CardHeader className="pb-3">
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-start gap-3 min-w-0">
                 {/* 头像放在卡内：页头只留面包屑，身份信息集中在这一处 */}
-                <AppAvatar src={appInfo.avatar_url} name={appInfo.name} size={44} />
+                <EmployeeIdentityField key={accessScope + ":avatar"} field="avatar_url" app={appInfo} editable={canEditThisApp} onSaved={loadAppInfo} />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <CardTitle className="text-base">{appInfo.name}</CardTitle>
+                    <EmployeeIdentityField key={accessScope + ":name"} field="name" app={appInfo} editable={canEditThisApp} onSaved={loadAppInfo} />
                     {statusBadge && (
                       <Badge variant={statusBadge.variant} className={statusBadge.className}>
                         {ts(statusBadge.labelKey)}
@@ -482,12 +483,9 @@ export default function AppDetailPage({ params }: { params: Promise<{ id: string
                       </Button>
                     )}
                   </div>
-                  {/* 副标题：说明 · 展示方式 · 平台。描述可能为空，空时不留下孤零零的分隔点 */}
-                  <p className="text-sm text-muted-foreground mt-0.5">
-                    {[appInfo.description, presentationModeLabel(appInfo.app_type, t), appInfo.platform]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
+                  <div className="mt-0.5">
+                    <EmployeeIdentityField key={accessScope + ":description"} field="description" app={appInfo} editable={canEditThisApp} onSaved={loadAppInfo} />
+                  </div>
                 </div>
               </div>
               {/* 元信息三行，贴卡片右上角 */}
@@ -561,8 +559,7 @@ export default function AppDetailPage({ params }: { params: Promise<{ id: string
               </div>
             )}
           </CardContent>
-        </Card>
-      )}
+      </Card>
 
       {/* 驳回弹窗（理由必填） */}
       <ReviewRejectDialog
@@ -589,7 +586,7 @@ export default function AppDetailPage({ params }: { params: Promise<{ id: string
              Skill 列表；分 tab 后每一块都在第一屏，切换成本一次点击。
              每块内部的数据获取、权限判断、保存逻辑逐行原样搬，未改动。 */
           <Tabs defaultValue="persona" className="w-full">
-            <TabsList>
+            <TabsList className="h-auto flex flex-wrap justify-start">
               <TabsTrigger value="persona">{t("tabPersona")}</TabsTrigger>
               <TabsTrigger value="skills">
                 {t("tabSkills")}
@@ -604,6 +601,7 @@ export default function AppDetailPage({ params }: { params: Promise<{ id: string
                 <span className="ml-1.5 text-muted-foreground">{appInfo.dataset_bindings?.length ?? 0}</span>
               </TabsTrigger>
               <TabsTrigger value="memory">{t("tabMemory")}</TabsTrigger>
+              {checkSuperAdmin(user) && <TabsTrigger value="embed">{t("websiteEmbed")}</TabsTrigger>}
             </TabsList>
 
             <TabsContent value="persona" className="mt-4">
@@ -760,8 +758,18 @@ export default function AppDetailPage({ params }: { params: Promise<{ id: string
                 </CardContent>
               </Card>
             </TabsContent>
+            {checkSuperAdmin(user) && (
+              <TabsContent value="embed" className="mt-4">
+                <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">
+                  {t("embedPending", { name: appInfo.name })}
+                </CardContent></Card>
+              </TabsContent>
+            )}
           </Tabs>
         )}
+
+      <EmployeeSettings key={accessScope} app={appInfo} editable={canEditThisApp}
+        canSetDefault={canManageTenantDefault(appInfo, user)} onSaved={loadAppInfo} />
 
       {/* 绑定工具对话框 */}
       <BindToolsDialog
