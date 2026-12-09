@@ -107,13 +107,13 @@ function ErrorLogCard() {
 // 系统状态数据类型定义
 interface SystemStatus {
   cpu: {
-    usage_percent: number;
+    usage_percent: number | null;
   };
   memory: {
-    total: number;
-    used: number;
-    available: number;
-    percent: number;
+    total: number | null;
+    used: number | null;
+    available: number | null;
+    percent: number | null;
   };
   gpu:
     | {
@@ -253,13 +253,18 @@ export default function MonitoringPage() {
   if (!checkSuperAdmin(user)) {
     return <div className="text-center text-destructive text-xl mt-20">{tc("noPermission")}</div>;
   }
+  const cpu = systemStatus?.cpu?.usage_percent;
+  const memory = systemStatus?.memory?.percent;
+  const unavailable = <p className="text-sm text-muted-foreground">{t("metricsUnavailable")}</p>;
   return (
     <div className="space-y-6">
       <div className="flex justify-end">
-        <Badge variant="outline" className="text-success">
-          <CheckCircle className="mr-1 h-3 w-3" />
-          {t("systemNormal")}
-        </Badge>
+        {cpu != null && memory != null && (
+          <Badge variant="outline" className="text-success">
+            <CheckCircle className="mr-1 h-3 w-3" />
+            {t("systemNormal")}
+          </Badge>
+        )}
       </div>
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
@@ -269,27 +274,21 @@ export default function MonitoringPage() {
           <CardContent>
             {systemStatusLoading ? (
               <div className="text-2xl font-bold">{tc("loading")}</div>
-            ) : (
+            ) : cpu == null ? unavailable : (
               <>
                 <div className="flex items-center justify-between">
                   <div
-                    className={`text-2xl font-bold ${systemStatus?.cpu?.usage_percent ? getStatusText(systemStatus.cpu.usage_percent).color : "text-muted-foreground"}`}
+                    className={`text-2xl font-bold ${getStatusText(cpu).color}`}
                   >
-                    {systemStatus?.cpu?.usage_percent?.toFixed(1) || "0"}%
+                    {cpu.toFixed(1)}%
                   </div>
-                  {systemStatus?.cpu?.usage_percent && (
-                    <Badge
-                      className={`${getStatusText(systemStatus.cpu.usage_percent).bgColor} ${getStatusText(systemStatus.cpu.usage_percent).color} border-0`}
-                    >
-                      {getStatusText(systemStatus.cpu.usage_percent).text}
-                    </Badge>
-                  )}
+                  <Badge className={`${getStatusText(cpu).bgColor} ${getStatusText(cpu).color} border-0`}>
+                    {getStatusText(cpu).text}
+                  </Badge>
                 </div>
-                <Progress value={systemStatus?.cpu?.usage_percent || 0} className="mt-2" />
+                <Progress value={cpu} className="mt-2" />
                 <p className="text-xs text-muted-foreground mt-1">
-                  {systemStatus?.cpu?.usage_percent
-                    ? getStatusText(systemStatus.cpu.usage_percent).text
-                    : t("normalRange")}
+                  {getStatusText(cpu).text}
                 </p>
               </>
             )}
@@ -302,25 +301,21 @@ export default function MonitoringPage() {
           <CardContent>
             {systemStatusLoading ? (
               <div className="text-2xl font-bold">{tc("loading")}</div>
-            ) : (
+            ) : memory == null ? unavailable : (
               <>
                 <div className="flex items-center justify-between">
                   <div
-                    className={`text-2xl font-bold ${systemStatus?.memory?.percent ? getStatusText(systemStatus.memory.percent).color : "text-muted-foreground"}`}
+                    className={`text-2xl font-bold ${getStatusText(memory).color}`}
                   >
-                    {systemStatus?.memory?.percent?.toFixed(1) || "0"}%
+                    {memory.toFixed(1)}%
                   </div>
-                  {systemStatus?.memory?.percent && (
-                    <Badge
-                      className={`${getStatusText(systemStatus.memory.percent).bgColor} ${getStatusText(systemStatus.memory.percent).color} border-0`}
-                    >
-                      {getStatusText(systemStatus.memory.percent).text}
-                    </Badge>
-                  )}
+                  <Badge className={`${getStatusText(memory).bgColor} ${getStatusText(memory).color} border-0`}>
+                    {getStatusText(memory).text}
+                  </Badge>
                 </div>
-                <Progress value={systemStatus?.memory?.percent || 0} className="mt-2" />
+                <Progress value={memory} className="mt-2" />
                 <p className="text-xs text-muted-foreground mt-1">
-                  {systemStatus?.memory?.used && systemStatus?.memory?.total
+                  {systemStatus?.memory?.used != null && systemStatus.memory.total != null
                     ? `${systemStatus.memory.used.toFixed(1)}GB / ${systemStatus.memory.total}GB`
                     : t("normalRange")}
                 </p>
@@ -335,7 +330,7 @@ export default function MonitoringPage() {
           <CardContent>
             {systemStatusLoading ? (
               <div className="text-2xl font-bold">{tc("loading")}</div>
-            ) : systemStatus?.gpu && systemStatus.gpu.length > 0 ? (
+            ) : !systemStatus ? unavailable : systemStatus.gpu && systemStatus.gpu.length > 0 ? (
               <>
                 <div className="flex items-center justify-between">
                   <div

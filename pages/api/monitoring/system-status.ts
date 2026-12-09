@@ -1,9 +1,15 @@
-import { NextApiRequest, NextApiResponse } from "next";
+import type { NextApiRequest, NextApiResponse } from "next";
+
+import { getTokenFromRequest } from "@/lib/auth";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  res.setHeader("Cache-Control", "private, no-store");
   if (req.method !== "GET") {
     return res.status(405).json({ message: "Method not allowed" });
   }
+
+  const token = getTokenFromRequest(req);
+  if (!token) return res.status(401).json({ status: "error" });
 
   try {
     const externalApiBaseUrl = process.env.EXTERNAL_API_BASE_URL;
@@ -19,38 +25,24 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       method: "GET",
       headers: {
         ...(typeof req.headers["x-workspace-tenant-id"] === "string" ? { "X-Workspace-Tenant-ID": String(req.headers["x-workspace-tenant-id"]) } : {}),
-        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
       },
       // 设置超时时间
       signal: AbortSignal.timeout(5000),
     });
 
     if (!response.ok) {
-      throw new Error(`External API responded with status: ${response.status}`);
+      return res.status(response.status).json({ status: "error" });
     }
 
     const data = await response.json();
 
+    if (data?.status !== "success" || !data.data) return res.status(502).json({ status: "error" });
     return res.status(200).json(data);
   } catch (error) {
     console.error("Error fetching system status:", error);
 
-    // 返回默认的系统状态数据，避免前端显示错误
-    return res.status(200).json({
-      status: "success",
-      data: {
-        cpu: {
-          usage_percent: 0,
-        },
-        memory: {
-          total: 0,
-          used: 0,
-          available: 0,
-          percent: 0,
-        },
-        gpu: null,
-      },
-      message: "系统状态获取失败，使用默认数据",
-    });
+    return res.status(502).json({ status: "error" });
   }
 }
