@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useSystemSettings } from "@/hooks/useSystemSettings";
 import axios from "@/lib/axios";
-import { interactionPath, submitIdentityInteraction } from "@/lib/identityInteraction";
+import { expiredInteraction, interactionPath, submitIdentityInteraction } from "@/lib/identityInteraction";
 import { renderTemplate } from "@/lib/htmlSanitizer";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -33,9 +33,10 @@ interface LoginPageProps {
   onLogin: () => void;
   siteConfig: SiteConfig;
   interactionUid?: string;
+  restartUrl?: string;
 }
 
-export function LoginPage({ onLogin, siteConfig, interactionUid }: LoginPageProps) {
+export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: LoginPageProps) {
   const [loginMethod, setLoginMethod] = useState<"password" | "register">("password");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -61,22 +62,30 @@ export function LoginPage({ onLogin, siteConfig, interactionUid }: LoginPageProp
   const [smsCooldown, setSmsCooldown] = useState(0);
   const [interactionCsrf, setInteractionCsrf] = useState("");
 
+  const [expired, setExpired] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
+
   useEffect(() => {
     if (interactionUid) {
+      let active = true;
+      setInteractionCsrf("");
+      setExpired(false);
       fetch(interactionPath(interactionUid) + "/context", {
         credentials: "same-origin",
         cache: "no-store",
-      })
-        .then(async (response) => {
-          if (!response.ok) throw Error("Invalid interaction");
-          return response.json();
-        })
-        .then((data) => {
-          setCloudbaseEnv(data.cloudbaseEnvId || undefined);
-          setInteractionCsrf(data.csrf || "");
-        })
-        .catch(() => setLoginError(t("identityUnavailable")));
-      return;
+        headers: { Accept: "application/json" },
+      }).then(async response => {
+        const data = await response.json().catch(() => ({}));
+        if (!active) return;
+        if (!response.ok && expiredInteraction(response.status, data.errorCode)) {
+          setExpired(true);
+          return;
+        }
+        if (!response.ok || !data.csrf) throw Error("Identity context unavailable");
+        setCloudbaseEnv(data.cloudbaseEnvId || undefined);
+        setInteractionCsrf(data.csrf);
+      }).catch(() => { if (active) setLoginError(t("identityUnavailable")); });
+      return () => { active = false; };
     }
     axios
       .get("/api/user/phone-config")
@@ -85,6 +94,22 @@ export function LoginPage({ onLogin, siteConfig, interactionUid }: LoginPageProp
       })
       .catch(() => {});
   }, [interactionUid]);
+
+  useEffect(() => {
+    if (!expired || !restartUrl || window.self !== window.top) return;
+    const key = "ragent:identity-restart-at";
+    try {
+      if (Date.now() - Number(sessionStorage.getItem(key)) < 60000) return;
+      // Verify storage is writable before scheduling an automatic retry.
+      sessionStorage.setItem(key, sessionStorage.getItem(key) || "0");
+    } catch { return; }
+    setRedirecting(true);
+    const timer = setTimeout(() => {
+      try { sessionStorage.setItem(key, String(Date.now())); } catch { setRedirecting(false); return; }
+      window.location.replace(restartUrl);
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [expired, restartUrl]);
 
   useEffect(() => {
     if (!smsCooldown) return;
@@ -208,6 +233,7 @@ export function LoginPage({ onLogin, siteConfig, interactionUid }: LoginPageProp
       setRegisterSuccess(true);
       finishLogin(response.data.token);
     } catch (error) {
+      if (error instanceof Error && error.message === "IDENTITY_INTERACTION_EXPIRED") { setInteractionCsrf(""); setExpired(true); return; }
       setRegisterError(phoneErrorMessage(error, "phoneRegistrationFailed"));
     } finally {
       setIsLoading(false);
@@ -236,6 +262,7 @@ export function LoginPage({ onLogin, siteConfig, interactionUid }: LoginPageProp
       });
       finishLogin(res.data.token);
     } catch (e: unknown) {
+      if (e instanceof Error && e.message === "IDENTITY_INTERACTION_EXPIRED") { setInteractionCsrf(""); setExpired(true); return; }
       const error = e as { response?: { data?: { error?: string } } };
       setLoginError(error.response?.data?.error || t("loginFailed"));
     } finally {
@@ -288,6 +315,7 @@ export function LoginPage({ onLogin, siteConfig, interactionUid }: LoginPageProp
         finishLogin(response.data.token);
       }
     } catch (error) {
+      if (error instanceof Error && error.message === "IDENTITY_INTERACTION_EXPIRED") { setInteractionCsrf(""); setExpired(true); return; }
       setError(
         phoneErrorMessage(
           error,
@@ -814,7 +842,7 @@ export function LoginPage({ onLogin, siteConfig, interactionUid }: LoginPageProp
                     >
                       {isLoading ? t("loggingIn") : t("loginButton")}
                     </Button>
-                    {loginError && <div className="text-red-600 text-sm mt-2">{loginError}</div>}
+                    {!expired && loginError && <div className="text-red-600 text-sm mt-2">{loginError}</div>}
                   </form>
                 </TabsContent>
 
@@ -927,7 +955,7 @@ export function LoginPage({ onLogin, siteConfig, interactionUid }: LoginPageProp
                       </Label>
                     </div>
 
-                    {registerError && (
+                    {!expired && registerError && (
                       <div className="text-destructive text-sm">{registerError}</div>
                     )}
 
@@ -952,6 +980,10 @@ export function LoginPage({ onLogin, siteConfig, interactionUid }: LoginPageProp
                   </div>
                 </TabsContent>
               </Tabs>
+              {expired && <div role="alert" className="space-y-2 text-sm">
+                <p>{t(redirecting ? "expiredRedirecting" : "expiredLogin")}</p>
+                {restartUrl && <a className="text-primary underline" href={restartUrl}>{t("restartLogin")}</a>}
+              </div>}
             </CardContent>
           </Card>
 

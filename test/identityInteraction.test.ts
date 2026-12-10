@@ -67,3 +67,14 @@ test("registration uses same interaction identity and verified phone token", asy
     }))
   );
 });
+
+test("only an expired interaction restarts sign-in", async () => {
+  const { expiredInteraction } = module.exports;
+  assert.equal(expiredInteraction(410, "INTERACTION_EXPIRED"), true);
+  assert.equal(expiredInteraction(401, "AUTH_UNAVAILABLE"), false);
+  assert.equal(expiredInteraction(401, "INVALID_CREDENTIALS"), false);
+  assert.equal(expiredInteraction(503), false);
+  await assert.rejects(submitIdentityInteraction("uid", "csrf", {}, false, async () => ({
+    ok: false, status: 410, json: async () => ({ errorCode: "INTERACTION_EXPIRED" }),
+  })), /IDENTITY_INTERACTION_EXPIRED/);
+});
