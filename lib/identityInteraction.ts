@@ -1,3 +1,7 @@
+export function expiredInteraction(status: number | undefined, code?: string) {
+  return status === 410 && code === "INTERACTION_EXPIRED";
+}
+
 export function interactionPath(uid: string) {
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) throw Error("Invalid identity interaction");
   return `/interaction/${uid}`;
@@ -10,7 +14,7 @@ export async function submitIdentityInteraction(
   request: (
     input: string,
     init: RequestInit
-  ) => Promise<{ ok: boolean; json: () => Promise<any> }> = fetch
+  ) => Promise<{ ok: boolean; status?: number; json: () => Promise<any> }> = fetch
 ) {
   if (!csrf) throw Error("Identity interaction unavailable");
   const response = await request(interactionPath(uid) + (register ? "/register" : ""), {
@@ -20,7 +24,8 @@ export async function submitIdentityInteraction(
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
     body: new URLSearchParams({ ...credentials, csrf }).toString(),
   });
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok && expiredInteraction(response.status, data.errorCode)) throw Error("IDENTITY_INTERACTION_EXPIRED");
   if (!response.ok)
     throw Object.assign(Error("Identity authentication failed"), { response: { data } });
   const path = data.redirectTo;
