@@ -176,6 +176,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     // Read only the sanitized terminal error projection after session authorization.
     // Old installations without the optional chat-run migration still serve history.
+    const runEndTimes = new Map<number, Date | null>();
     const runAppIds = new Map<number, number | null>();
     const ownedSteps = new Map<number, Record<string, unknown>[]>();
     const failedErrors = new Map<number, { message?: string; code?: string }>();
@@ -183,6 +184,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       try {
         const runs = await pool.query(`
           SELECT DISTINCT ON (r.detail_id) r.detail_id, r.status, r.app_id,
+            CASE WHEN r.status IN ('completed', 'failed', 'cancelled', 'interrupted')
+                 THEN to_timestamp(r.updated_at) END AS ended_at,
             ${String(session.user_id) === String(currentUserId) ? "r.projection->'tool_steps'" : "NULL"} AS tool_steps,
             r.projection->'error'->>'message' AS error_message,
             r.projection->'error'->>'code' AS error_code
@@ -193,6 +196,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           ORDER BY r.detail_id, r.updated_at DESC
         `, workspace.enabled ? [id, detailsResult.rows.map(detail => detail.id), workspace.tenantId] : [id, detailsResult.rows.map(detail => detail.id)]);
         for (const run of runs.rows) {
+          runEndTimes.set(run.detail_id, run.ended_at);
           runAppIds.set(run.detail_id, run.app_id);
           if (Array.isArray(run.tool_steps) && String(session.user_id) === String(currentUserId)) {
             const fields = ["name", "phase", "ok", "display_name", "skill", "purpose", "detail", "tool_call_id", "started_at", "ended_at"];
@@ -298,7 +302,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         attachments: normalizeSessionAttachments(detail.attachments),
         skill_artifacts: receipts.get(detail.id) ?? [],
         submittedAt: detail.submitted_at,
-        answeredAt: detail.answered_at,
+        answeredAt: runEndTimes.has(detail.id) ? runEndTimes.get(detail.id) : detail.answered_at,
         durationMs: detail.duration_ms,
         feedback: detail.feedback,
         voteGood: detail.vote_good,
