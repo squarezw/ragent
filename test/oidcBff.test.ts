@@ -33,13 +33,10 @@ async function callback(options: any = {}) {
   let body: any, redirect: any;
   const mocks: any = {
     "@/lib/oidcClient": {
-      readOidcSettings: () =>
-        options.off
-          ? null
-          : {
-              redirectUri: "https://app.example/api/auth/oidc/callback",
-              transactionKey: "fixture",
-            },
+      readOidcSettings: () => {
+        if (options.missingConfig) throw Error("Missing OIDC_ISSUER");
+        return { redirectUri: "https://app.example/api/auth/oidc/callback", transactionKey: "fixture" };
+      },
       TRANSACTION_COOKIE: "ragent_oidc_tx",
       TRANSACTION_PATH: "/api/auth/oidc",
       completeOidc: async () => {
@@ -110,8 +107,8 @@ test("callback signs only mapped active user, bounded JWT and HttpOnly transport
   assert.equal(r.headers["Cache-Control"], "no-store");
   assert.ok(r.headers["Set-Cookie"].some((s: string) => s.includes("Max-Age=0")));
 });
-test("callback fails closed on missing mapping, disabled user, bad proof and feature off", async () => {
-  for (const opts of [{ missing: true }, { disabled: true }, { invalid: true }, { off: true }]) {
+test("callback fails closed on missing mapping, disabled user, bad proof and missing issuer configuration", async () => {
+  for (const opts of [{ missing: true }, { disabled: true }, { invalid: true }, { missingConfig: true }]) {
     const r = await callback(opts);
     assert.ok(r.status >= 400);
     assert.equal(r.signed.length, 0);

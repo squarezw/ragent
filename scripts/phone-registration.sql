@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS user_phone_identities (
  user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
  environment VARCHAR(128) NOT NULL,
  subject VARCHAR(64) NOT NULL,
- phone VARCHAR(11) NOT NULL UNIQUE CHECK (phone ~ '^1[0-9]{10}$'),
+ phone VARCHAR(16) NOT NULL UNIQUE CHECK (phone ~ '^1[0-9]{10}$' OR (phone ~ '^[+][1-9][0-9]{6,14}$' AND phone NOT LIKE '+86%')),
  PRIMARY KEY (environment,subject)
 );
 

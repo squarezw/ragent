@@ -1,6 +1,7 @@
 export function normalizePhone(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const phone = value.replace(/\s/g, "");
+  if (!phone.startsWith("+86") && /^\+[1-9]\d{6,14}$/.test(phone)) return phone;
   return /^(?:\+86)?1\d{10}$/.test(phone) ? phone.replace(/^\+86/, "") : null;
 }
 export async function verifyCloudbasePhone(accessToken: unknown) {

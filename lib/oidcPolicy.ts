@@ -33,7 +33,6 @@ export function safeReturnTo(value: unknown): string {
   return url.pathname + url.search + url.hash;
 }
 export function readOidcSettings(env: Record<string, string | undefined> = process.env) {
-  if (env.OIDC_ENABLED !== "true") return null;
   const required = (name: string) => {
     const value = env[name];
     if (!value) throw new Error(`Missing ${name}`);

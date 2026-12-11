@@ -16,7 +16,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   let origin = "";
   try {
     const settings = readOidcSettings();
-    if (!settings) return res.status(404).json({ errorCode: "NOT_FOUND" });
     if (req.query.mode !== undefined) {
       origin = new URL(settings.redirectUri).origin;
       const { mode, requestId, expectedUserId } = req.query;

@@ -15,9 +15,6 @@ export default function IdentityLogin({
       interactionUid={uid}
       restartUrl={restartUrl}
       siteConfig={siteConfig}
-      onLogin={() => {
-        throw Error("Central identity must finish issuer interaction");
-      }}
     />
   );
 }

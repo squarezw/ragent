@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { normalizePhone, verifyCloudbasePhone } from "../lib/cloudbaseIdentity.ts";
-test("phone canonicalization rejects email, foreign and invalid phone identities", () => {
+test("phone canonicalization preserves international numbers and rejects invalid identities", () => {
   assert.equal(normalizePhone("+86 13800138000"), "13800138000");
   assert.equal(normalizePhone("13800138000"), "13800138000");
-  for (const value of ["alice@example.com", "+11234567890", "123", null, {}])
+  assert.equal(normalizePhone("+1 1234567890"), "+11234567890");
+  for (const value of ["alice@example.com", "+86 1234", "+012345678", "123", null, {}])
     assert.equal(normalizePhone(value), null);
 });
 test("cloud verification fails closed and only accepts verified upstream phone", async () => {

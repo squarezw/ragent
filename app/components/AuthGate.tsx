@@ -1,14 +1,12 @@
 "use client";
-import { isCookieAuthMode, isLogoutPending, setCookieAuthMode } from "@/lib/browserAuthMode";
+import { isLogoutPending } from "@/lib/browserAuthMode";
 import { notifySessionExpired, reauthenticateSession } from "@/lib/sessionRenewal";
-import { LoginPage } from "@/components/login-page";
 import { getCurrentUser } from "@/hooks/useCurrentUser";
 import { AxiosError } from "axios";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { MOBILE_LANDING_PATH, shouldLandOnChat } from "@/lib/postLoginLanding";
-import type { SiteConfig } from "../layout";
 
 const LOGIN_KEY = "ragent_logged_in";
 const TOKEN_KEY = "ragent_token";
@@ -22,17 +20,14 @@ const PUBLIC_PATHS = [
 
 export default function AuthGate({
   children,
-  siteConfig,
 }: {
   children: React.ReactNode;
-  siteConfig: SiteConfig;
 }) {
   const pathname = usePathname();
   const t = useTranslations("login");
   const [loggedIn, setLoggedIn] = useState<boolean | undefined>(undefined);
   const [isValidating, setIsValidating] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const [oidcEnabled, setOidcEnabled] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
   const [logoutPending, setLogoutPending] = useState(false);
   const validationGeneration = useRef(0);
@@ -54,7 +49,8 @@ export default function AuthGate({
     const generation = ++validationGeneration.current;
     setIsValidating(true);
     setAuthUnavailable(false);
-    let cookieMode = false;
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(LOGIN_KEY);
     try {
       const methods = await fetch("/api/auth/methods", {
         cache: "no-store",
@@ -63,19 +59,9 @@ export default function AuthGate({
       if (!methods.ok) throw Error("Authentication configuration unavailable");
       const config = await methods.json();
       if (generation !== validationGeneration.current) return;
-      cookieMode = config.oidcEnabled === true;
-      setCookieAuthMode(cookieMode);
-      setOidcEnabled(cookieMode);
-      const explicitlySignedOut = cookieMode && (config.signedOut === true || new URLSearchParams(window.location.search).get("signedOut") === "1");
+      const explicitlySignedOut = (config.signedOut === true || new URLSearchParams(window.location.search).get("signedOut") === "1");
       setSignedOut(explicitlySignedOut);
       if (explicitlySignedOut) {
-        setLoggedIn(false);
-        return;
-      }
-      if (
-        !cookieMode &&
-        (!localStorage.getItem(TOKEN_KEY) || localStorage.getItem(LOGIN_KEY) !== "true")
-      ) {
         setLoggedIn(false);
         return;
       }
@@ -88,7 +74,7 @@ export default function AuthGate({
       }
     } catch (error) {
       if (generation !== validationGeneration.current) return;
-      if (previouslyAuthenticated.current && cookieMode) {
+      if (previouslyAuthenticated.current) {
         notifySessionExpired(error instanceof AxiosError && error.response?.status === 401 ? "REAUTHENTICATION_REQUIRED" : "SESSION_UNAVAILABLE");
         return;
       }
@@ -110,20 +96,21 @@ export default function AuthGate({
     if (
       loggedIn === false &&
       !previouslyAuthenticated.current &&
-      oidcEnabled &&
       !authUnavailable &&
       !isPublicPath &&
       !logoutPending &&
       !isLogoutPending()
     ) {
-      const returnTo = window.location.pathname + window.location.search;
+      const { pathname, search } = window.location;
+      const returnTo = shouldLandOnChat({ pathname, search, viewportWidth: window.innerWidth })
+        ? MOBILE_LANDING_PATH : pathname + search;
       window.location.assign("/api/auth/oidc/start?returnTo=" + encodeURIComponent(returnTo) + (signedOut ? "&reauth=1" : ""));
     }
-  }, [loggedIn, oidcEnabled, authUnavailable, signedOut, logoutPending, isPublicPath]);
+  }, [loggedIn, authUnavailable, signedOut, logoutPending, isPublicPath]);
 
   // 处理登出事件
   const handleLogout = useCallback(() => {
-    if (previouslyAuthenticated.current && isCookieAuthMode()) {
+    if (previouslyAuthenticated.current) {
       notifySessionExpired();
       return;
     }
@@ -180,25 +167,6 @@ export default function AuthGate({
     };
   }, []);
 
-  const handleLogin = useCallback(() => {
-    setLoggedIn(true);
-    if (typeof window !== "undefined") {
-      localStorage.setItem(LOGIN_KEY, "true");
-      // 手机上登录完落到对话页：首页是桌面版仪表盘，窄屏上读不了。
-      // 判断只在这里做（登录成功那一下），不做成每次打开都判 ——
-      // 那样侧边栏的「首页」在手机上就永远点不进去了。
-      if (
-        shouldLandOnChat({
-          pathname: window.location.pathname,
-          search: window.location.search,
-          viewportWidth: window.innerWidth,
-        })
-      ) {
-        window.location.href = MOBILE_LANDING_PATH;
-      }
-    }
-  }, []);
-
   // 登录态确定后，若 URL 带 ?redirect=(由 /api/uploads 未登录时 302 注入)，跳回原始下载链接
   useEffect(() => {
     if (loggedIn !== true || typeof window === "undefined") return;
@@ -215,7 +183,7 @@ export default function AuthGate({
   }
 
   // A verified user's chat stays mounted while credentials renew or recovery is required.
-  if (previouslyAuthenticated.current && oidcEnabled) {
+  if (previouslyAuthenticated.current) {
     return <>
       {children}
       {sessionExpired && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" role="alertdialog" aria-modal="true" aria-label={t("sessionExpiredTitle")}>
@@ -243,20 +211,12 @@ export default function AuthGate({
     );
   }
 
-  if (authUnavailable || (!loggedIn && oidcEnabled))
+  if (authUnavailable || (!loggedIn))
     return (
       <div role="status" className="p-6">
         {t(authUnavailable ? "identityUnavailable" : "verifyingLogin")}
       </div>
     );
-
-  if (!loggedIn) {
-    return (
-      <div className="fixed inset-0 z-50">
-        <LoginPage onLogin={handleLogin} siteConfig={siteConfig} />
-      </div>
-    );
-  }
 
   return <>{children}</>;
 }

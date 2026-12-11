@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getUserPermissions } from "@/lib/permissions";
-import { getUserIdFromRequest, getTokenFromRequest, setAuthCookie } from "@/lib/auth";
+import { getUserIdFromRequest, getTokenFromRequest } from "@/lib/auth";
 import { getCompanyCodeByTenantId } from "@/lib/tenantMapping";
 import pool from "@/lib/db";
 import { decode } from "jsonwebtoken";
@@ -12,9 +12,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return;
   }
 
-  // 顺手把 cookie 续上：老的(仅 localStorage)会话首次加载即可获得 cookie，下载链接随后可用
   const token = getTokenFromRequest(req);
-  if (token && process.env.OIDC_ENABLED !== "true") setAuthCookie(res, token);
 
   try {
     const client = await pool.connect();
@@ -45,7 +43,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const response = {
         ...user,
         workspace_enabled: true,
-        ...(process.env.OIDC_ENABLED === "true" && token ? {
+        ...(token ? {
           auth_session_expires_at: (decode(token) as { exp?: number } | null)?.exp,
         } : {}),
         pending_tenant:

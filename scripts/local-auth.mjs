@@ -95,7 +95,7 @@ function init() {
     write(
       staging,
       "frontend.env",
-      `# Merge explicitly into your frontend environment; contains secrets.\nOIDC_ENABLED=true\nOIDC_ISSUER=${issuer}\nOIDC_CLIENT_ID=ragent-local\nOIDC_CLIENT_SECRET=${client}\nOIDC_REDIRECT_URI=${callback}\nOIDC_TRANSACTION_KEY=${secret()}\nOIDC_ALLOW_INSECURE_LOCAL_HTTP=true\n`
+      `# Merge explicitly into your frontend environment; contains secrets.\nOIDC_ISSUER=${issuer}\nOIDC_CLIENT_ID=ragent-local\nOIDC_CLIENT_SECRET=${client}\nOIDC_REDIRECT_URI=${callback}\nOIDC_TRANSACTION_KEY=${secret()}\nOIDC_ALLOW_INSECURE_LOCAL_HTTP=true\n`
     );
     renameSync(staging, dir);
   } finally {

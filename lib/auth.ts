@@ -7,7 +7,7 @@ const AUTH_COOKIE = "ragent_token";
 
 export function getTokenFromRequest(req: NextApiRequest): string | null {
   if (isLocallySignedOut(req.cookies)) return null;
-  if (process.env.OIDC_ENABLED === "true" && req.cookies?.[AUTH_COOKIE])
+  if (req.cookies?.[AUTH_COOKIE])
     return req.cookies[AUTH_COOKIE];
   const auth = req.headers.authorization || "";
   if (auth.startsWith("Bearer ")) return auth.slice(7);

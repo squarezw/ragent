@@ -127,8 +127,9 @@ export async function configure(
   delete additions.AUTH_BRIDGE_TOKEN;
   runInit(env);
   const overlay = parse(readFileSync(join(base, ".local/auth/frontend.env")));
+  // Older auth:init versions included a mode switch in the protected overlay.
+  delete overlay.OIDC_ENABLED;
   const allowed = [
-    "OIDC_ENABLED",
     "OIDC_ISSUER",
     "OIDC_CLIENT_ID",
     "OIDC_CLIENT_SECRET",
@@ -141,12 +142,12 @@ export async function configure(
     Object.keys(overlay).some((key) => !allowed.includes(key))
   )
     throw Error("Invalid protected auth frontend overlay.");
-  if (env.OIDC_ENABLED === "true" && env.OIDC_ISSUER && env.OIDC_ISSUER !== overlay.OIDC_ISSUER) {
+  if (env.OIDC_ISSUER && env.OIDC_ISSUER !== overlay.OIDC_ISSUER) {
     if (env.DEV_LOCAL_REPLACE_OIDC !== "true") {
       if (
         !ask ||
         (await ask(
-          "A different enabled OIDC issuer is configured. Type replace to use local Docker auth",
+          "A different OIDC issuer is configured. Type replace to use local Docker auth",
           false
         )) !== "replace"
       )

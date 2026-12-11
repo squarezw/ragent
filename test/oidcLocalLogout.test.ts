@@ -24,12 +24,12 @@ function response(){const r:any={code:200,headers:{},body:undefined};r.setHeader
 function deferred(){let resolve:any;const promise=new Promise(r=>resolve=r);return {promise,resolve};}
 function applyCookies(jar:any,res:any){for(const cookie of [res.headers['Set-Cookie']].flat().filter(Boolean)){const [pair]=cookie.split(';');const index=pair.indexOf('=');const key=pair.slice(0,index);if(cookie.includes('Max-Age=0'))delete jar[key];else jar[key]=pair.slice(index+1);}}
 
-test('logout is POST/origin protected; marker is durable HttpOnly, clears session and transaction; legacy is unchanged',()=>{
+test('logout is POST/origin protected; marker is durable HttpOnly, clears session and transaction',()=>{
  for(const [method,origin,status] of [['GET','https://app.example',405],['POST','https://evil.example',403],['POST',undefined,403],['POST','https://app.example',204]]){
   const res=response();load('pages/api/auth/logout.ts').default({method,headers:{origin,host:'app.example'}},res);assert.equal(res.code,status);
   if(status!==204)assert.equal(res.headers['Set-Cookie'],undefined);else{const h=res.headers['Set-Cookie'];assert.ok(h.some((s:string)=>/^ragent_signed_out=[a-f0-9]{32};/.test(s)&&s.includes('HttpOnly')&&s.includes('Secure')&&!s.includes('Max-Age=0')));assert.ok(h.some((s:string)=>s.startsWith('ragent_oidc_tx=;')&&s.includes('Path=/api/auth/oidc')));}
  }
- const res=response();load('pages/api/auth/logout.ts',{}, {...env,OIDC_ENABLED:'false'}).default({method:'POST',headers:{origin:'https://app.example',host:'app.example'}},res);assert.equal(res.code,204);assert.ok(!res.headers['Set-Cookie'].some((s:string)=>s.startsWith('ragent_signed_out=')));
+ const res=response();load('pages/api/auth/logout.ts',{}, {...env,OIDC_ENABLED:'false'}).default({method:'POST',headers:{origin:'https://app.example',host:'app.example'}},res);assert.equal(res.code,204);assert.ok(res.headers['Set-Cookie'].some((s:string)=>s.startsWith('ragent_signed_out=')));
 });
 
 test('late real /me response after logout cannot authenticate despite restored JWT; methods exposes marker without URL flag',async()=>{
@@ -46,7 +46,7 @@ test('late real /me response after logout cannot authenticate despite restored J
  jar.ragent_token=token; // A stale cookie or another older response is still rejected by the marker.
  assert.equal(auth.getUserIdFromRequest({cookies:jar,headers:{authorization:'Bearer '+token}}),null,'marker still denies it');
  const methods=response();load('pages/api/auth/methods.ts').default({method:'GET',cookies:jar},methods);assert.equal(methods.body.signedOut,true);
- const off=load('lib/auth.ts',{jsonwebtoken:{default:jwt}},{...env,OIDC_ENABLED:'false'});assert.equal(off.getUserIdFromRequest({cookies:jar,headers:{}}),7);
+ const off=load('lib/auth.ts',{jsonwebtoken:{default:jwt}},{...env,OIDC_ENABLED:'false'});assert.equal(off.getUserIdFromRequest({cookies:jar,headers:{}}),null);
 });
 
 test('verified callback removes prior marker only on success; earlier pending callback never deletes later logout marker',async()=>{
@@ -75,24 +75,24 @@ test('in-flight user cache promise cannot repopulate after successful logout; fa
  }
 });
 
-test('middleware removes both stale bearer and session cookie while preserving non-auth cookies; off mode is untouched',()=>{
+test('middleware removes both stale bearer and session cookie while preserving non-auth cookies in all deployments',()=>{
  for(const enabled of ['true','false']){
   let headers:any;
   const middleware=load('middleware.ts',{'next/server':{NextResponse:{next:(options:any)=>{headers=options.request.headers;return{headers:new Headers(),cookies:{set:()=>{}}}}}},'./i18n/config':{locales:['en'],defaultLocale:'en'}},{...env,OIDC_ENABLED:enabled});
   middleware.middleware({headers:new Headers({authorization:'Bearer stale',cookie:'ragent_token=stale; ragent_signed_out=1; locale=en'}),cookies:{get:(key:string)=>({value:{ragent_token:'stale',ragent_signed_out:'1',locale:'en'}[key]})},nextUrl:new URL('/api/user/me','https://app.test')});
-  assert.equal(headers.get('authorization'),enabled==='true'?null:'Bearer stale');
-  assert.equal(headers.get('cookie').includes('ragent_token='),enabled==='false');
+  assert.equal(headers.get('authorization'),null);
+  assert.equal(headers.get('cookie').includes('ragent_token='),false);
   assert.ok(headers.get('cookie').includes('locale=en'));
  }
 });
 
-test('legacy /me continues synchronizing Cookie when OIDC is disabled',async()=>{
+test('/me never exchanges a bearer token for a browser cookie',async()=>{
  const res=response();const handler=load('pages/api/user/me.ts',{
   '@/lib/auth':{getUserIdFromRequest:()=>7,getTokenFromRequest:()=> 'legacy',setAuthCookie:(r:any)=>r.setHeader('Set-Cookie','legacy-cookie')},
   '@/lib/permissions':{getUserPermissions:async()=>({roles:[],permissions:[]})},'@/lib/tenantMapping':{getCompanyCodeByTenantId:()=>null},
   '@/lib/db':{default:{connect:async()=>({query:async()=>({rows:[{id:7,status:'active',tenant_id:null}]}),release:()=>{}})}}
  },{...env,OIDC_ENABLED:'false'}).default;
- await handler({headers:{},cookies:{}},res);assert.equal(res.code,200);assert.equal(res.headers['Set-Cookie'],'legacy-cookie');
+ await handler({headers:{},cookies:{}},res);assert.equal(res.code,200);assert.equal(res.headers['Set-Cookie'],undefined);
 });
 
 test('automatic sign-in derives force reauthentication only from logout marker or exact reauth flag',async()=>{

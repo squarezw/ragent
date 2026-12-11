@@ -1,7 +1,6 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import type { SiteConfig } from "../layout";
 import AuthGate from "./AuthGate";
 import LayoutWrapper from "./LayoutWrapper";
 import ThemeProvider from "./ThemeProvider";
@@ -18,10 +17,8 @@ const PUBLIC_PATHS_NO_LAYOUT = [
 
 export default function ConditionalAuthWrapper({
   children,
-  siteConfig,
 }: {
   children: React.ReactNode;
-  siteConfig: SiteConfig;
 }) {
   const pathname = usePathname();
   if (!pathname) {
@@ -42,7 +39,7 @@ export default function ConditionalAuthWrapper({
   // 其他页面需要认证和布局
   return (
     <ThemeProvider>
-      <AuthGate siteConfig={siteConfig}>
+      <AuthGate>
         <LayoutWrapper>{children}</LayoutWrapper>
       </AuthGate>
     </ThemeProvider>
