@@ -111,7 +111,7 @@ interface SessionDetail {
   question: string;
   answer: string;
   submittedAt: string;
-  answeredAt: string;
+  answeredAt: string | null;
   durationMs: number;
   feedback: string;
   voteGood: boolean;
@@ -843,9 +843,6 @@ export default function ChatSessionsPage() {
                                       <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-2">
                                           <Badge variant="outline">#{index + 1}</Badge>
-                                          <span className="text-sm text-muted-foreground">
-                                            {formatDateTime(detail.submittedAt)}
-                                          </span>
                                         </div>
                                         <div className="flex items-center gap-2">
                                           {getFeedbackBadge(detail)}
@@ -860,8 +857,13 @@ export default function ChatSessionsPage() {
                                     </CardHeader>
                                     <CardContent className="space-y-3">
                                       <div>
-                                        <div className="text-sm font-medium text-muted-foreground mb-1">
+                                        <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 text-sm font-medium text-muted-foreground">
                                           {t("question")}:
+                                          {detail.submittedAt && (
+                                            <time dateTime={detail.submittedAt} className="ms-auto whitespace-nowrap text-end font-normal tabular-nums">
+                                              {formatDateTime(detail.submittedAt)}
+                                            </time>
+                                          )}
                                         </div>
                                         <div className="p-3 bg-muted rounded-md">
                                           <MarkdownRenderer content={detail.question} />
@@ -899,8 +901,13 @@ export default function ChatSessionsPage() {
                                       </div>
                                       {(detail.answer || !!detail.skill_artifacts?.length) && (
                                         <div>
-                                          <div className="text-sm font-medium text-muted-foreground mb-1">
+                                          <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 text-sm font-medium text-muted-foreground">
                                             {t("answer")}:
+                                            {detail.answeredAt && (
+                                              <time dateTime={detail.answeredAt} className="ms-auto whitespace-nowrap text-end font-normal tabular-nums">
+                                                {formatDateTime(detail.answeredAt)}
+                                              </time>
+                                            )}
                                           </div>
                                           <div className="p-3 bg-muted rounded-md">
                                             <MarkdownRenderer content={detail.answer} artifacts={detail.skill_artifacts} />
