@@ -132,7 +132,6 @@ export default function ChatInputComposite({
   onVoiceCancel,
 }: ChatInputCompositeProps) {
   const t = useTranslations("chat");
-  const [mobileTools, setMobileTools] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const dragCounterRef = useRef(0);
@@ -272,9 +271,11 @@ export default function ChatInputComposite({
         </div>
       )}
 
-      <button type="button" aria-label={t("voiceChatTools")} aria-expanded={mobileTools}
+      <button type="button" aria-label={t("uploadAttachment")} disabled={loading || isStreaming || uploading}
         className={styles.mobileToolsButton}
-        onClick={() => setMobileTools(open => !open)}><Plus className="size-5" /></button>
+        onClick={() => fileInputRef.current?.click()}>
+        {uploading ? <Loader2 className="size-5 animate-spin" /> : <Plus className="size-5" />}
+      </button>
       {/* Textarea */}
       <div className={styles.draft}>
         <Textarea
@@ -303,7 +304,7 @@ export default function ChatInputComposite({
           className="hidden"
         />
 
-        <div className={styles.tools} data-open={mobileTools}>
+        <div className={styles.tools}>
         <TooltipProvider delayDuration={100}>
           <Tooltip>
             <TooltipTrigger asChild>

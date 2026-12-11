@@ -38,16 +38,7 @@
   }
   .draft { padding: .25rem; }
   .toolbar { display: contents; }
-  .tools {
-    display: none;
-    grid-column: 1 / -1;
-    order: 1;
-    align-items: center;
-    gap: .25rem;
-    padding: .25rem .75rem;
-    border-top: 1px solid hsl(var(--border));
-  }
-  .tools[data-open="true"] { display: flex; }
+  .tools { display: none; }
   .primaryActions { margin-right: .25rem; }
   .previews { grid-column: 1 / -1; }
   .welcome { justify-content: flex-end; padding: 0 .5rem max(.5rem, env(safe-area-inset-bottom)); }
