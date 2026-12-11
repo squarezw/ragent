@@ -12,22 +12,6 @@ import {
 import { useCallback, useState } from "react";
 import { normalizeTurnUsage, type TurnUsage } from "@/types/token-usage";
 
-// 复用 axios 认证逻辑的辅助函数
-const getAuthHeaders = () => {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-
-  if (typeof window !== "undefined") {
-    const token = localStorage.getItem("ragent_token");
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-  }
-
-  return headers;
-};
-
 export function useChatSession() {
   const [chatId, setChatId] = useState<number | null>(null);
 
@@ -117,8 +101,6 @@ export function useChatSession() {
         try {
           await ensureSessionCurrent();
           if (isAborted) return;
-          // 使用辅助函数获取认证 headers，复用 axios 的认证逻辑
-          const headers = getAuthHeaders();
 
           // 构建请求体，只在 otherParams 中没有 datasetId 时才使用传入的 datasetIds
           const payload: any = {
@@ -139,7 +121,8 @@ export function useChatSession() {
 
           const response = await fetch("/api/chat/qa", {
             method: "POST",
-            headers,
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
             signal: abortController.signal,
           });

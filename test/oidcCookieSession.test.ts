@@ -45,10 +45,10 @@ test("OIDC Cookie precedes stale Bearer and /me refresh cannot extend signed JWT
   assert.match(header, /HttpOnly/);
   assert.match(header, /Secure/);
 });
-test("middleware only bridges same-app Cookie auth in OIDC mode, leaving auth endpoints and off mode unchanged", () => {
+test("middleware bridges same-app cookies on resource requests and excludes protocol endpoints", () => {
   for (const [enabled, path, expected] of [
     ["true", "/api/knowledge/list", "Bearer cookie-jwt"],
-    ["false", "/api/knowledge/list", "Bearer old"],
+    ["false", "/api/knowledge/list", "Bearer cookie-jwt"],
     ["true", "/api/auth/oidc/callback", "Bearer old"],
   ]) {
     let forwarded: any;

@@ -7,7 +7,8 @@ import ts from "typescript";
 const require = createRequire(import.meta.url);
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
-function fixture(central: boolean) {
+function fixture(methods = { phoneRegistration: true, phoneLogin: true, emailRegistration: false, emailLogin: false },
+  credential = "password", register = false, username = "alice") {
   const submitted: any[] = [];
   const buttons: any[] = [];
   const forms: any[] = [];
@@ -33,10 +34,10 @@ function fixture(central: boolean) {
       useState: (initial: any) => {
         const i = stateIndex++;
         const value =
-          i === 14
+          i === 9 ? methods : i === 8 ? credential : i === 0 && register ? "register" : i === 16
             ? "fixture-csrf"
             : initial && typeof initial === "object" && "username" in initial
-              ? { ...initial, username: "alice", password: "secret-pass" }
+              ? { ...initial, username, password: "secret-pass", email: "alice@example.org", emailCode: "123456", confirmPassword: "secret-pass" }
               : initial;
         return [value, () => {}];
       },
@@ -59,15 +60,6 @@ function fixture(central: boolean) {
     "next/link": { default: primitive("a") },
     "@/components/LocaleSwitcher": { default: primitive("div") },
     "@/lib/cloudbaseClient": {},
-    "@/lib/axios": {
-      default: {
-        post: async (...args: any[]) => {
-          submitted.push(args);
-          return { data: { token: "legacy" } };
-        },
-        get: async () => ({ data: { envId: "env" } }),
-      },
-    },
     "@/lib/identityInteraction": {
       interactionPath: (uid: string) => "/interaction/" + uid,
       submitIdentityInteraction: async (...args: any[]) => {
@@ -113,7 +105,7 @@ function fixture(central: boolean) {
       window: { location: { assign: (url: string) => assigned.push(url) } },
       localStorage: {
         setItem: () => {
-          if (central) throw Error("Central login must not write local token");
+          throw Error("Central login must not write local token");
         },
       },
       TextEncoder,
@@ -127,16 +119,14 @@ function fixture(central: boolean) {
   );
   const html = renderToStaticMarkup(
     React.createElement(module.exports.LoginPage, {
-      onLogin: () => {},
       siteConfig: { icpNumber: "", icpBeianUrl: "" },
-      ...(central ? { interactionUid: "uid" } : {}),
+      interactionUid: "uid",
     })
   );
   return { html, buttons, forms, submitted, assigned, effect };
 }
 test("central mode reuses original login form layout and submits issuer interaction instead of local login", async () => {
-  const normal = fixture(false);
-  const central = fixture(true);
+  const central = fixture();
   for (const label of [
     "phoneSignIn",
     "passwordLogin",
@@ -146,7 +136,6 @@ test("central mode reuses original login form layout and submits issuer interact
     "password",
   ])
     assert.ok(central.html.includes(label));
-  assert.equal(central.html, normal.html, "central mode must preserve existing visual markup");
   const login = central.buttons.find((b: any) => b.children === "loginButton");
   assert.ok(login);
   assert.equal(login.type, "submit");
@@ -158,9 +147,22 @@ test("central mode reuses original login form layout and submits issuer interact
   assert.deepEqual(central.assigned, ["/auth/resume"]);
 });
 
-test("legacy login submits through the same native form used by Enter", async () => {
-  const local = fixture(false);
-  await local.forms[0].onSubmit({ preventDefault() {} });
-  assert.equal(local.submitted.length, 1);
-  assert.equal(local.submitted[0][0], "/api/user/login");
+test("email-only registration sends verification code and credentials, while login sends only email and password", async () => {
+  const methods = { phoneRegistration: false, phoneLogin: false, emailRegistration: true, emailLogin: true };
+  const login = fixture(methods, "password", false, "alice@example.org");
+  assert.ok(!login.html.includes("phoneSmsTab"));
+  await login.forms[0].onSubmit({ preventDefault() {} });
+  const credentials = login.submitted[0][2];
+  assert.equal(credentials.email, "alice@example.org");
+  assert.equal(credentials.password, "secret-pass");
+  assert.equal("code" in credentials, false);
+  assert.equal("username" in credentials, false);
+  const registration = fixture(methods, "password", true);
+  const button = registration.buttons.find((item: any) => item.children === "registerButton");
+  assert.ok(button && !button.disabled);
+  await button.onClick();
+  const body = registration.submitted[0][2];
+  assert.equal(body.code, "123456");
+  assert.equal(body.username, "alice");
+  assert.equal(body.email, "alice@example.org");
 });

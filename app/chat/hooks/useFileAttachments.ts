@@ -2,7 +2,6 @@ import { downloadChatLink } from "@/lib/chatResourcePreview";
 import { useRef, useState, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import axios from "@/lib/axios";
-import { isCookieAuthMode } from "@/lib/browserAuthMode";
 import { uploadFile, getFileUrl } from "@/lib/ossUpload";
 import { sessionAttachmentMime } from "@/lib/sessionAttachments";
 import { beginWorkspaceRequest, getWorkspaceSnapshot, workspaceUrl } from "@/lib/workspaceBrowser";
@@ -61,13 +60,6 @@ export function useFileAttachments() {
     uploadingCountRef.current += 1;
     setUploading(true);
     try {
-      const token = localStorage.getItem("ragent_token");
-      const loginStatus = localStorage.getItem("ragent_logged_in");
-
-      if (!isCookieAuthMode() && (!token || loginStatus !== "true")) {
-        throw new Error(t("pleaseLoginFirst"));
-      }
-
       let uploadReceipt: string | undefined;
       const contentType = sessionAttachmentMime({
         filename: file.name,

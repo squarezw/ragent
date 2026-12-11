@@ -1,4 +1,4 @@
-import { getAuthenticatedSession, getSessionGeneration, isCookieAuthMode, isLogoutPending, registerAuthenticatedSession } from "./browserAuthMode";
+import { getAuthenticatedSession, getSessionGeneration, isLogoutPending, registerAuthenticatedSession } from "./browserAuthMode";
 
 type RenewalCode = "REAUTHENTICATION_REQUIRED" | "ACCOUNT_CHANGED" | "SESSION_UNAVAILABLE" | "SIGNED_OUT";
 export class SessionRenewalError extends Error {
@@ -29,7 +29,7 @@ function schedule() {
 function run(mode: "silent" | "popup"): Promise<void> {
   if (flight) return flight;
   const session = getAuthenticatedSession();
-  if (!isCookieAuthMode() || !session) return Promise.resolve();
+  if (!session) return Promise.resolve();
   if (isLogoutPending()) return Promise.reject(new SessionRenewalError("SIGNED_OUT"));
   if (mode === "silent" && blocked) return Promise.reject(new SessionRenewalError(blocked));
   const generation = getSessionGeneration();
@@ -121,7 +121,7 @@ function run(mode: "silent" | "popup"): Promise<void> {
 }
 export function ensureSessionCurrent(): Promise<void> {
   const session = getAuthenticatedSession();
-  if (!isCookieAuthMode() || !session) return Promise.resolve();
+  if (!session) return Promise.resolve();
   if (isLogoutPending()) return Promise.reject(new SessionRenewalError("SIGNED_OUT"));
   if (blocked) return Promise.reject(new SessionRenewalError(blocked));
   if (session.expiresAt * 1000 > Date.now() + 45_000) return Promise.resolve();

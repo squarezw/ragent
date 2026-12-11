@@ -24,11 +24,10 @@ export function useChatRun({ persist = true }: { persist?: boolean } = {}) {
         (await axios.post(path, body, { suppressErrorToast: true } as never)).data,
       stream: async (path, signal) => {
         await ensureSessionCurrent();
-        const token = localStorage.getItem("ragent_token");
         return fetch(path, {
           signal,
           cache: "no-store",
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: "same-origin",
         });
       },
     });

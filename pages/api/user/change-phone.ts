@@ -48,7 +48,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       failureStage = "check_phone_conflict";
       const occupied = await client.query(
         "SELECT id FROM users WHERE id<>$1 AND (regexp_replace(COALESCE(phone,''),'[[:space:]]','','g') IN ($2,$3) OR username IN ($2,$3))",
-        [userId, identity.phone, `+86${identity.phone}`]
+        [userId, identity.phone, identity.phone.startsWith("+") ? identity.phone : `+86${identity.phone}`]
       );
       if (occupied.rowCount) throw new Error("PHONE_ALREADY_REGISTERED");
       failureStage = "check_identity_conflict";

@@ -94,8 +94,8 @@ test("AuthGate 真的调了这个判断，且只在登录成功那一下", () =>
     "utf-8"
   );
   assert.match(src, /shouldLandOnChat\(/, "AuthGate 没有调用这个判断");
-  const handler = src.slice(src.indexOf("const handleLogin"));
-  const body = handler.slice(0, handler.indexOf("}, ["));
-  assert.match(body, /shouldLandOnChat\(/, "判断不在 handleLogin 里");
-  assert.match(body, /MOBILE_LANDING_PATH/, "没有跳到对话页");
+  const redirect = src.slice(src.indexOf("loggedIn === false"), src.indexOf("// 处理登出事件"));
+  assert.match(redirect, /shouldLandOnChat\(/);
+  assert.match(redirect, /MOBILE_LANDING_PATH/);
+  assert.match(redirect, /oidc\/start\?returnTo=/);
 });

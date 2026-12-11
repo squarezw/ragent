@@ -21,7 +21,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   let origin = "";
   try {
     const settings = readOidcSettings();
-    if (!settings) return res.status(404).json({ errorCode: "NOT_FOUND" });
     let encrypted = req.cookies[TRANSACTION_COOKIE];
     if (req.cookies[RENEWAL_TRANSACTION_COOKIE]) {
       try {

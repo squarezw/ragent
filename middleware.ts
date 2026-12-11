@@ -8,7 +8,7 @@ const LOCALE_COOKIE = "locale";
 
 export function middleware(request: NextRequest) {
   const headers = new Headers(request.headers);
-  const signedOut = process.env.OIDC_ENABLED === "true" && Boolean(request.cookies.get(LOCAL_LOGOUT_COOKIE)?.value);
+  const signedOut = Boolean(request.cookies.get(LOCAL_LOGOUT_COOKIE)?.value);
   const token = signedOut ? undefined : request.cookies.get("ragent_token")?.value;
   if (signedOut) {
     headers.delete("authorization");
@@ -16,7 +16,6 @@ export function middleware(request: NextRequest) {
     headers.set("cookie", cookies.join(";"));
   }
   if (
-    process.env.OIDC_ENABLED === "true" &&
     request.nextUrl.pathname.startsWith("/api/") &&
     !request.nextUrl.pathname.startsWith("/api/auth/") &&
     token

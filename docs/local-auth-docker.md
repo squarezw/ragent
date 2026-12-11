@@ -19,7 +19,7 @@ pnpm dev:local
 
 首次缺项会交互询问 `DATABASE_URL`、`JWT_SECRET`、`ONLYOFFICE_JWT_SECRET`、`EXTERNAL_API_BASE_URL`，以及已有桥接的 `AUTH_BRIDGE_URL`、`AUTH_BRIDGE_TOKEN`。密码和 token 隐藏输入；必须填写后端实际匹配的值，不会生成业务密钥。已有配置不重复询问。桥接配置只进入受保护 auth 配置，不写入前端环境文件。
 
-向导读取开发环境文件，优先级由低至高为 `.env`、`.env.development`、`.env.local`、`.env.development.local`、进程环境变量。首次自动备份 `.env.local` 到 `.local/env-backups/`（目录700、备份600），原子合并 OIDC 项并保留其他设置。新问到的业务必填项也保存到 `.env.local`，后续无需再问；auth 的既有密钥不重置。同一 issuer 的旧 OIDC 客户端配置会用本机受保护 overlay 更新；不同的已启用 issuer 必须确认切换，非交互可显式设置 `DEV_LOCAL_REPLACE_OIDC=true`。进程环境或 `.env.development.local` 中冲突 OIDC 值需先自行移除，防止高优先级配置悄悄覆盖。
+向导读取开发环境文件，优先级由低至高为 `.env`、`.env.development`、`.env.local`、`.env.development.local`、进程环境变量。首次自动备份 `.env.local` 到 `.local/env-backups/`（目录700、备份600），原子合并 OIDC 项并保留其他设置。新问到的业务必填项也保存到 `.env.local`，后续无需再问；auth 的既有密钥不重置。同一 issuer 的旧 OIDC 客户端配置会用本机受保护 overlay 更新；不同的已配置 issuer 必须确认切换，非交互可显式设置 `DEV_LOCAL_REPLACE_OIDC=true`。进程环境或 `.env.development.local` 中冲突 OIDC 值需先自行移除，防止高优先级配置悄悄覆盖。
 
 Docker 健康后才启动 Next，监听 `0.0.0.0:3000` 以允许 Docker 的 UI 代理访问，构建输出放 `.next-local`。`pnpm dev` 不变。端口占用会提示，不会停其他进程。`Ctrl+C` 仅停止本命令的前端；Docker auth 保留运行，使用 `pnpm auth:down` 明确停止。
 

@@ -22,7 +22,7 @@ export type CloudbaseAuth = {
   signOut(): Promise<unknown>;
 };
 let cached: { env: string; client: Promise<CloudbaseAuth> } | undefined;
-// The environment id comes from /api/auth/methods at runtime rather than from a build-time variable, so one build serves every deployment.
+// Runtime configuration supplies the environment for issuer interactions and verified phone changes.
 export function loadCloudbaseAuth(env: string | undefined): Promise<CloudbaseAuth> {
   if (!env) return Promise.reject(new Error("未配置验证码登录。"));
   if (cached?.env !== env) {

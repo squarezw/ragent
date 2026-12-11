@@ -6,8 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useSystemSettings } from "@/hooks/useSystemSettings";
-import axios from "@/lib/axios";
-import { expiredInteraction, interactionPath, submitIdentityInteraction } from "@/lib/identityInteraction";
+import { expiredInteraction, interactionPath, sendInteractionEmailCode, submitIdentityInteraction } from "@/lib/identityInteraction";
 import { renderTemplate } from "@/lib/htmlSanitizer";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -22,6 +21,7 @@ import {
   User,
   UserPlus,
 } from "lucide-react";
+import type { AuthMethods } from "@/lib/authMethods";
 import { useEffect, useState } from "react";
 import { loadCloudbaseAuth, type VerificationInfo } from "@/lib/cloudbaseClient";
 import Link from "next/link";
@@ -30,13 +30,18 @@ import LocaleSwitcher from "@/components/LocaleSwitcher";
 import type { SiteConfig } from "@/app/layout";
 
 interface LoginPageProps {
-  onLogin: () => void;
   siteConfig: SiteConfig;
-  interactionUid?: string;
+  interactionUid: string;
   restartUrl?: string;
 }
 
-export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: LoginPageProps) {
+function methodTabClass(selected: boolean) {
+  return `border-b-2 py-1 text-sm focus-visible:outline-primary ${selected
+    ? "border-primary font-semibold text-primary"
+    : "border-transparent text-muted-foreground hover:text-foreground"}`;
+}
+
+export function LoginPage({ siteConfig, interactionUid, restartUrl }: LoginPageProps) {
   const [loginMethod, setLoginMethod] = useState<"password" | "register">("password");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -46,6 +51,9 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
     username: "",
     password: "",
     confirmPassword: "",
+    email: "",
+    emailCode: "",
+    countryCode: "+86",
     phone: "",
     smsCode: "",
     agreeTerms: true,
@@ -53,9 +61,13 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
   });
   const [loginError, setLoginError] = useState("");
   const [registerError, setRegisterError] = useState("");
-  const [registerSuccess, setRegisterSuccess] = useState(false);
   const t = useTranslations("login");
   const [credentialMethod, setCredentialMethod] = useState<"password" | "sms">("password");
+  const [methods, setMethods] = useState<AuthMethods | null>(null);
+  const [registrationMethod, setRegistrationMethod] = useState<"phone" | "email">("phone");
+  const [emailCooldown, setEmailCooldown] = useState(0);
+  const emailRegistration = !!methods?.emailRegistration && (!methods.phoneRegistration || registrationMethod === "email");
+  const hasRegistration = !!(methods?.phoneRegistration || methods?.emailRegistration);
   const [cloudbaseEnv, setCloudbaseEnv] = useState<string>();
   const [verificationInfo, setVerificationInfo] = useState<VerificationInfo>();
   const [registrationToken, setRegistrationToken] = useState("");
@@ -66,33 +78,26 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
   const [redirecting, setRedirecting] = useState(false);
 
   useEffect(() => {
-    if (interactionUid) {
-      let active = true;
-      setInteractionCsrf("");
-      setExpired(false);
-      fetch(interactionPath(interactionUid) + "/context", {
-        credentials: "same-origin",
-        cache: "no-store",
-        headers: { Accept: "application/json" },
-      }).then(async response => {
-        const data = await response.json().catch(() => ({}));
-        if (!active) return;
-        if (!response.ok && expiredInteraction(response.status, data.errorCode)) {
-          setExpired(true);
-          return;
-        }
-        if (!response.ok || !data.csrf) throw Error("Identity context unavailable");
-        setCloudbaseEnv(data.cloudbaseEnvId || undefined);
-        setInteractionCsrf(data.csrf);
-      }).catch(() => { if (active) setLoginError(t("identityUnavailable")); });
-      return () => { active = false; };
-    }
-    axios
-      .get("/api/user/phone-config")
-      .then((response) => {
-        setCloudbaseEnv(response.data.envId || undefined);
-      })
-      .catch(() => {});
+    let active = true;
+    setInteractionCsrf("");
+    setExpired(false);
+    fetch(interactionPath(interactionUid) + "/context", {
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    }).then(async response => {
+      const data = await response.json().catch(() => ({}));
+      if (!active) return;
+      if (!response.ok && expiredInteraction(response.status, data.errorCode)) {
+        setExpired(true);
+        return;
+      }
+      if (!response.ok || !data.csrf) throw Error("Identity context unavailable");
+      setMethods(data.methods ?? { phoneLogin: true, phoneRegistration: true, emailLogin: false, emailRegistration: false });
+      setCloudbaseEnv(data.cloudbaseEnvId || undefined);
+      setInteractionCsrf(data.csrf);
+    }).catch(() => { if (active) setLoginError(t("identityUnavailable")); });
+    return () => { active = false; };
   }, [interactionUid]);
 
   useEffect(() => {
@@ -117,20 +122,18 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
     return () => clearTimeout(timer);
   }, [smsCooldown]);
 
+  useEffect(() => {
+    if (!emailCooldown) return;
+    const timer = setTimeout(() => setEmailCooldown(value => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [emailCooldown]);
+
   const resetPhoneVerification = () => {
     setVerificationInfo(undefined);
     setRegistrationToken("");
     setLoginError("");
     setRegisterError("");
-    setRegisterSuccess(false);
-    setFormData((previous) => ({ ...previous, smsCode: "" }));
-  };
-
-  const finishLogin = (token: unknown) => {
-    if (interactionUid) throw new Error("Central interaction cannot create a local login");
-    if (typeof token !== "string" || !token) throw new Error("INVALID_CREDENTIALS");
-    localStorage.setItem("ragent_token", token);
-    onLogin();
+    setFormData((previous) => ({ ...previous, smsCode: "", emailCode: "" }));
   };
 
   // 系统设置
@@ -148,6 +151,9 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
   const phoneErrorMessage = (
     error: unknown,
     fallback:
+      | "emailSendFailed"
+      | "emailRegistrationFailed"
+      | "loginFailed"
       | "phoneSendFailed"
       | "phoneVerificationFailed"
       | "phoneLoginFailed"
@@ -156,6 +162,15 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
     const code = (error as { response?: { data?: { errorCode?: string } } } | null)?.response?.data
       ?.errorCode;
     const messages: Record<string, string> = {
+      AUTH_METHOD_DISABLED: "methodDisabled",
+      REGISTRATION_CONFLICT: "emailConflict",
+      IDENTITY_UNAVAILABLE: fallback === "emailSendFailed" ? "emailSendFailed" : "phoneServiceUnavailable",
+      USE_EMAIL_LOGIN: "useEmailLogin",
+      INVALID_EMAIL_CODE: "emailCodeInvalid",
+      EMAIL_ALREADY_REGISTERED: "emailAlreadyRegistered",
+      EMAIL_DELIVERY_FAILED: "emailSendFailed",
+      INVALID_REGISTRATION: "emailRegistrationFailed",
+      RATE_LIMITED: "rateLimited",
       PHONE_NOT_REGISTERED: "phoneNotRegistered",
       PHONE_ALREADY_REGISTERED: "phoneAlreadyRegistered",
       PHONE_ACCOUNT_AMBIGUOUS: "phoneAccountAmbiguous",
@@ -163,20 +178,33 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
       ACCOUNT_DISABLED: "phoneAccountDisabled",
       AUTH_SCHEMA_NOT_READY: "phoneSchemaNotReady",
       AUTH_UNAVAILABLE: "phoneServiceUnavailable",
-      INVALID_CREDENTIALS: "phoneCredentialExpired",
+      INVALID_CREDENTIALS: fallback === "loginFailed" ? "loginFailed" : "phoneCredentialExpired",
       PHONE_IDENTITY_REQUIRED: "phoneIdentityRequired",
       INVALID_USERNAME: "phoneInvalidUsername",
       PASSWORD_LENGTH: "phonePasswordLength",
       PASSWORD_TOO_LONG: "phonePasswordTooLong",
     };
-    return t((code && messages[code]) || fallback);
+    return t(((code && messages[code]) || fallback) as Parameters<typeof t>[0]);
+  };
+
+  const sendEmailCode = async () => {
+    if (!emailRegistration || emailCooldown || !formData.email.trim()) return;
+    setIsLoading(true);
+    setRegisterError("");
+    try {
+      await sendInteractionEmailCode(interactionUid, interactionCsrf, formData.email.trim());
+
+      setEmailCooldown(60);
+    } catch (error) {
+      if (error instanceof Error && error.message === "IDENTITY_INTERACTION_EXPIRED") { setInteractionCsrf(""); setExpired(true); return; }
+      setRegisterError(phoneErrorMessage(error, "emailSendFailed"));
+    } finally { setIsLoading(false); }
   };
 
   const handleRegister = async () => {
     setRegisterError("");
-    setRegisterSuccess(false);
     if (
-      !registrationToken ||
+      (emailRegistration ? !formData.email.trim() || !/^\d{6}$/.test(formData.emailCode) : !registrationToken) ||
       !formData.username ||
       !formData.password ||
       !formData.confirmPassword
@@ -206,35 +234,30 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
     }
     setIsLoading(true);
     try {
-      if (interactionUid) {
-        const redirectTo = await submitIdentityInteraction(
-          interactionUid,
-          interactionCsrf,
-          {
-            username: formData.username,
-            password: formData.password,
-            access_token: registrationToken,
-          },
-          true
-        );
-        const client = await loadCloudbaseAuth(cloudbaseEnv);
-        await client.signOut().catch(() => {});
-        window.location.assign(redirectTo);
+      if (emailRegistration) {
+        const credentials = { email: formData.email.trim(), code: formData.emailCode, username: formData.username, password: formData.password };
+        window.location.assign(await submitIdentityInteraction(interactionUid, interactionCsrf, credentials, true));
         return;
       }
-      const response = await axios.post("/api/user/phone", {
-        mode: "register",
-        accessToken: registrationToken,
-        username: formData.username,
-        password: formData.password,
-      });
+      const redirectTo = await submitIdentityInteraction(
+        interactionUid,
+        interactionCsrf,
+        {
+          username: formData.username,
+          password: formData.password,
+          access_token: registrationToken,
+        },
+        true
+      );
       const client = await loadCloudbaseAuth(cloudbaseEnv);
       await client.signOut().catch(() => {});
-      setRegisterSuccess(true);
-      finishLogin(response.data.token);
+      window.location.assign(redirectTo);
     } catch (error) {
       if (error instanceof Error && error.message === "IDENTITY_INTERACTION_EXPIRED") { setInteractionCsrf(""); setExpired(true); return; }
-      setRegisterError(phoneErrorMessage(error, "phoneRegistrationFailed"));
+      if (emailRegistration && (error as { response?: { data?: { errorCode?: string } } })?.response?.data?.errorCode === "REGISTRATION_CONFLICT") {
+        setFormData(previous => ({ ...previous, emailCode: "" }));
+      }
+      setRegisterError(phoneErrorMessage(error, emailRegistration ? "emailRegistrationFailed" : "phoneRegistrationFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -242,29 +265,23 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
 
   const handlePasswordLogin = async () => {
     setLoginError("");
-    if (!formData.username || !formData.password) {
+    const identifier = formData.username.trim();
+    const emailLogin = methods?.emailLogin && identifier.includes("@");
+    if (!identifier || !formData.password) {
       setLoginError(t("enterUsernameAndPassword"));
       return;
     }
     setIsLoading(true);
     try {
-      if (interactionUid) {
-        const redirectTo = await submitIdentityInteraction(interactionUid, interactionCsrf, {
-          username: formData.username,
-          password: formData.password,
-        });
-        window.location.assign(redirectTo);
-        return;
-      }
-      const res = await axios.post("/api/user/login", {
-        username: formData.username,
-        password: formData.password,
-      });
-      finishLogin(res.data.token);
+      const credentials: Record<string, string> = emailLogin
+        ? { email: identifier, password: formData.password }
+        : { username: identifier, password: formData.password };
+      const redirectTo = await submitIdentityInteraction(interactionUid, interactionCsrf, credentials);
+      window.location.assign(redirectTo);
     } catch (e: unknown) {
       if (e instanceof Error && e.message === "IDENTITY_INTERACTION_EXPIRED") { setInteractionCsrf(""); setExpired(true); return; }
       const error = e as { response?: { data?: { error?: string } } };
-      setLoginError(error.response?.data?.error || t("loginFailed"));
+      setLoginError(error.response?.data?.error || phoneErrorMessage(e, "loginFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -285,34 +302,20 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
     try {
       const client = await loadCloudbaseAuth(cloudbaseEnv);
       await client.signInWithSms({
-        phoneNum: `+86 ${formData.phone}`,
+        phoneNum: smsPhone,
         verificationCode: formData.smsCode,
         verificationInfo,
       });
       const { accessToken } = await client.getAccessToken();
-      if (interactionUid) {
-        if (loginMethod === "register") {
-          setRegistrationToken(accessToken);
-          setFormData((previous) => ({ ...previous, password: "", confirmPassword: "" }));
-        } else {
-          const redirectTo = await submitIdentityInteraction(interactionUid, interactionCsrf, {
-            access_token: accessToken,
-          });
-          await client.signOut().catch(() => {});
-          window.location.assign(redirectTo);
-        }
-        return;
-      }
-      const response = await axios.post("/api/user/phone", {
-        mode: loginMethod === "register" ? "verify" : "login",
-        accessToken,
-      });
       if (loginMethod === "register") {
         setRegistrationToken(accessToken);
         setFormData((previous) => ({ ...previous, password: "", confirmPassword: "" }));
       } else {
+        const redirectTo = await submitIdentityInteraction(interactionUid, interactionCsrf, {
+          access_token: accessToken,
+        });
         await client.signOut().catch(() => {});
-        finishLogin(response.data.token);
+        window.location.assign(redirectTo);
       }
     } catch (error) {
       if (error instanceof Error && error.message === "IDENTITY_INTERACTION_EXPIRED") { setInteractionCsrf(""); setExpired(true); return; }
@@ -330,14 +333,14 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
   const sendSMSCode = async () => {
     const setError = loginMethod === "register" ? setRegisterError : setLoginError;
     setError("");
-    if (!/^1\d{10}$/.test(formData.phone)) {
+    if (!validPhone) {
       setError(t("phoneInvalidNumber"));
       return;
     }
     setIsLoading(true);
     try {
       const client = await loadCloudbaseAuth(cloudbaseEnv);
-      const info = await client.getVerification({ phone_number: `+86 ${formData.phone}` });
+      const info = await client.getVerification({ phone_number: smsPhone });
       setVerificationInfo(info);
       setSmsCooldown(60);
     } catch (error) {
@@ -347,10 +350,24 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
     }
   };
 
+  const smsPhone = formData.countryCode + " " + formData.phone;
+  const validPhone = /^\+[1-9]\d{0,2}$/.test(formData.countryCode) &&
+    /^\d+$/.test(formData.phone) &&
+    (formData.countryCode === "+86" ? /^1\d{10}$/.test(formData.phone) :
+      /^\+[1-9]\d{6,14}$/.test(formData.countryCode + formData.phone));
+
   const renderPhoneFields = (prefix: string, hidePhoneLabel = false) => (
     <>
       <div className="space-y-2">
         {!hidePhoneLabel && <Label htmlFor={`${prefix}Phone`}>{t("phoneNumber")}</Label>}
+        <div className="flex gap-2">
+          <Input type="tel" aria-label={t("countryCode")} autoComplete="tel-country-code"
+            className="w-20 shrink-0" value={formData.countryCode} maxLength={4} disabled={isLoading}
+            onChange={(event) => {
+              resetPhoneVerification();
+              setFormData({ ...formData, countryCode: event.target.value, smsCode: "" });
+            }}
+          />
         <Input
           id={`${prefix}Phone`}
           type="tel"
@@ -359,12 +376,13 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
           placeholder={t("phoneNumberPlaceholder")}
           value={formData.phone}
           disabled={isLoading}
-          maxLength={11}
+          maxLength={15}
           onChange={(event) => {
             resetPhoneVerification();
-            setFormData((previous) => ({ ...previous, phone: event.target.value, smsCode: "" }));
+            setFormData((previous) => ({ ...previous, phone: event.target.value.replace(/\D/g, ""), smsCode: "" }));
           }}
         />
+        </div>
       </div>
       <div className="space-y-2">
         <Label htmlFor={`${prefix}SmsCode`}>{t("verificationCode")}</Label>
@@ -386,7 +404,7 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
             variant="outline"
             onClick={sendSMSCode}
             disabled={
-              isLoading || !cloudbaseEnv || smsCooldown > 0 || !/^1\d{10}$/.test(formData.phone)
+              isLoading || !cloudbaseEnv || smsCooldown > 0 || !validPhone
             }
           >
             {smsCooldown ? t("phoneResendCountdown", { seconds: smsCooldown }) : t("phoneSend")}
@@ -403,9 +421,9 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
 
   const loginDisabled =
     isLoading ||
-    (!!interactionUid && !interactionCsrf) ||
-    (credentialMethod === "password"
-      ? !formData.username || !formData.password
+    (!interactionCsrf) ||
+    (credentialMethod !== "sms"
+      ? !formData.username.trim() || !formData.password
       : !verificationInfo || !/^\d{6}$/.test(formData.smsCode)) ||
     !formData.agreeTerms;
 
@@ -696,15 +714,15 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
                 }}
                 className="space-y-4"
               >
-                <TabsList className="grid w-full grid-cols-2">
+                <TabsList className={hasRegistration ? "grid w-full grid-cols-2" : "grid w-full grid-cols-1"}>
                   <TabsTrigger value="password" className="flex items-center gap-2">
                     <User className="h-4 w-4" />
                     {t("phoneSignIn")}
                   </TabsTrigger>
-                  <TabsTrigger value="register" className="flex items-center gap-2">
+                  {hasRegistration && <TabsTrigger value="register" className="flex items-center gap-2">
                     <UserPlus className="h-4 w-4" />
                     {t("register")}
-                  </TabsTrigger>
+                  </TabsTrigger>}
                 </TabsList>
 
                 <TabsContent value="password" className="space-y-4">
@@ -715,40 +733,20 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
                   }}>
                     <div className="flex items-center justify-between gap-2">
                       <Label htmlFor={credentialMethod === "password" ? "username" : "loginPhone"}>
-                        {credentialMethod === "password" ? t("username") : t("phoneNumber")}
+                        {credentialMethod === "password" ? t(methods?.emailLogin ? "usernameOrEmail" : "username") : t("phoneNumber")}
                       </Label>
-                      <div
-                        role="group"
-                        aria-label={`${t("passwordLogin")} / ${t("phoneSmsTab")}`}
-                        className="inline-flex gap-1 rounded-lg border border-border bg-muted p-1"
-                      >
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className={`h-9 cursor-pointer rounded-md px-4 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring ${credentialMethod === "password" ? "bg-primary/10 text-primary shadow-sm hover:bg-primary/15 hover:text-primary" : "text-muted-foreground hover:bg-background hover:text-foreground"}`}
-                          disabled={isLoading}
-                          aria-pressed={credentialMethod === "password"}
-                          onClick={() => {
-                            resetPhoneVerification();
-                            setCredentialMethod("password");
-                          }}
-                        >
-                          {t("passwordLogin")}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className={`h-9 cursor-pointer rounded-md px-4 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring ${credentialMethod === "sms" ? "bg-primary/10 text-primary shadow-sm hover:bg-primary/15 hover:text-primary" : "text-muted-foreground hover:bg-background hover:text-foreground"}`}
-                          disabled={isLoading}
-                          aria-pressed={credentialMethod === "sms"}
-                          onClick={() => {
-                            resetPhoneVerification();
-                            setCredentialMethod("sms");
-                          }}
-                        >
-                          {t("phoneSmsTab")}
-                        </Button>
-                      </div>
+                      {methods?.phoneLogin && <div role="group" aria-label={t("phoneSignIn")} className="flex items-center gap-4">
+                        {(["password", "sms"] as const).map(method =>
+                          <button key={method} type="button" className={methodTabClass(credentialMethod === method)}
+                            disabled={isLoading} aria-pressed={credentialMethod === method}
+                            onClick={() => {
+                              if (credentialMethod === method) return;
+                              resetPhoneVerification();
+                              setCredentialMethod(method);
+                            }}>
+                            {t(method === "password" ? "passwordLogin" : "phoneSmsTab")}
+                          </button>)}
+                      </div>}
                     </div>
                     {credentialMethod === "sms" ? (
                       renderPhoneFields("login", true)
@@ -756,8 +754,8 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
                       <>
                         <div className="space-y-2">
                           <Input
-                            id="username"
-                            placeholder={t("usernamePlaceholder")}
+                            id="username" autoComplete="username"
+                            placeholder={t(methods?.emailLogin ? "usernameOrEmailPlaceholder" : "usernamePlaceholder")}
                             value={formData.username}
                             onChange={(e) => setFormData({ ...formData, username: e.target.value })}
                           />
@@ -846,25 +844,53 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
                   </form>
                 </TabsContent>
 
-                <TabsContent value="register" className="space-y-4">
-                  {registerSuccess && (
-                    <Alert className="bg-success/10 border-success">
-                      <CheckCircle className="h-4 w-4 text-success" />
-                      <AlertDescription className="text-success">
-                        {t("registerSuccess")}
-                      </AlertDescription>
-                    </Alert>
+                {hasRegistration && <TabsContent value="register" className="space-y-4">
+                  {(emailRegistration || !registrationToken || (methods?.phoneRegistration && methods.emailRegistration)) && (
+                  <div className="flex items-center justify-between gap-2">
+                    {emailRegistration ? (
+                      <Label htmlFor="registerEmail">{t("email")}</Label>
+                    ) : !registrationToken && (
+                      <Label htmlFor="registerPhone">{t("phoneNumber")}</Label>
+                    )}
+                    {methods?.phoneRegistration && methods.emailRegistration &&
+                    <div className="ml-auto flex items-center gap-4" role="group" aria-label={t("register")}>
+                      {(["phone", "email"] as const).map(method => (
+                        <button key={method} type="button"
+                          className={methodTabClass(registrationMethod === method)}
+                          disabled={isLoading} aria-pressed={registrationMethod === method}
+                          onClick={() => {
+                            if (registrationMethod === method) return;
+                            resetPhoneVerification();
+                            setRegistrationMethod(method);
+                          }}>
+                          {t(method === "phone" ? "phoneRegisterTab" : "emailRegisterTab")}
+                        </button>
+                      ))}
+                    </div>}
+                  </div>
                   )}
-
                   <div className="space-y-4">
-                    {!registrationToken ? (
-                      renderPhoneFields("register")
+                    {emailRegistration && <>
+                      <Input id="registerEmail" type="email" autoComplete="email" value={formData.email}
+                        onChange={e => setFormData({ ...formData, email: e.target.value, emailCode: "" })} />
+                      <Label htmlFor="registerEmailCode">{t("emailCode")}</Label>
+                      <div className="flex gap-2">
+                        <Input id="registerEmailCode" inputMode="numeric" maxLength={6} autoComplete="one-time-code" value={formData.emailCode}
+                          onChange={e => setFormData({ ...formData, emailCode: e.target.value.replace(/\D/g, "") })} />
+                        <Button type="button" variant="outline" onClick={sendEmailCode}
+                          disabled={isLoading || emailCooldown > 0 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim()) || (!interactionCsrf)}>
+                          {emailCooldown ? t("phoneResendCountdown", { seconds: emailCooldown }) : t("phoneSend")}
+                        </Button>
+                      </div>
+                    </>}
+                    {!emailRegistration && !registrationToken ? (
+                      renderPhoneFields("register", true)
                     ) : (
                       <>
-                        <Alert>
+                        {!emailRegistration && <Alert>
                           <CheckCircle className="h-4 w-4" />
                           <AlertDescription>{t("phoneSetCredentials")}</AlertDescription>
-                        </Alert>
+                        </Alert>}
                         <div className="space-y-2">
                           <Label htmlFor="registerUsername">{t("username")}</Label>
                           <Input
@@ -961,11 +987,12 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
 
                     <Button
                       className="w-full"
-                      onClick={registrationToken ? handleRegister : handleSMSVerification}
+                      onClick={emailRegistration || registrationToken ? handleRegister : handleSMSVerification}
                       disabled={
                         isLoading ||
-                        (!!interactionUid && !interactionCsrf) ||
-                        (registrationToken
+                        (!interactionCsrf) ||
+                        (emailRegistration && !/^\d{6}$/.test(formData.emailCode)) ||
+                        (emailRegistration || registrationToken
                           ? !formData.username || !formData.password || !formData.confirmPassword
                           : !verificationInfo || !/^\d{6}$/.test(formData.smsCode)) ||
                         !formData.agreeTerms
@@ -973,12 +1000,12 @@ export function LoginPage({ onLogin, siteConfig, interactionUid, restartUrl }: L
                     >
                       {isLoading
                         ? t("verifying")
-                        : registrationToken
+                        : emailRegistration || registrationToken
                           ? t("registerButton")
                           : t("phoneVerify")}
                     </Button>
                   </div>
-                </TabsContent>
+                </TabsContent>}
               </Tabs>
               {expired && <div role="alert" className="space-y-2 text-sm">
                 <p>{t(redirecting ? "expiredRedirecting" : "expiredLogin")}</p>

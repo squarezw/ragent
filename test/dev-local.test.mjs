@@ -22,7 +22,6 @@ import {
   checkAuthPort,
 } from "../scripts/dev-local.mjs";
 const overlay = {
-  OIDC_ENABLED: "true",
   OIDC_ISSUER: "http://127.0.0.1:8021",
   OIDC_CLIENT_ID: "fixture",
   OIDC_CLIENT_SECRET: "fixture-client-secret-".repeat(2),
@@ -58,6 +57,8 @@ test("precedence, quoted secrets, backup, unrelated keys, idempotence, no bridge
       join(dir, ".env.local"),
       '# preserve\nOTHER="unchanged # value"\nEXTERNAL_API_BASE_URL=http://local\n'
     );
+    const oldOverlay = join(dir, ".local/auth/frontend.env");
+    writeFileSync(oldOverlay, "OIDC_ENABLED=true\n" + readFileSync(oldOverlay, "utf8"));
     let init = 0;
     const runInit = () => init++;
     const env = await configure(
@@ -72,6 +73,7 @@ test("precedence, quoted secrets, backup, unrelated keys, idempotence, no bridge
     assert.equal(env.EXTERNAL_API_BASE_URL, "http://local");
     assert.equal(env.NEXT_DEV_DIST_DIR, ".next-local");
     const first = readFileSync(join(dir, ".env.local"), "utf8");
+    assert(!first.includes("OIDC_ENABLED"));
     assert(first.includes('# preserve\nOTHER="unchanged # value"'));
     assert.equal(statSync(join(dir, ".env.local")).mode & 0o777, 0o600);
     const backupDir = join(dir, ".local/env-backups");
@@ -103,12 +105,12 @@ test("missing non-TTY values fail safely before processes or writes", async () =
     rmSync(dir, { recursive: true, force: true });
   }
 });
-test("different enabled issuer is preserved until explicit confirmation", async () => {
+test("different configured issuer is preserved until explicit confirmation", async () => {
   const dir = fixture();
   try {
     writeFileSync(
       join(dir, ".env.local"),
-      "OIDC_ENABLED=true\nOIDC_ISSUER=https://auth.example.com\n"
+      "OIDC_ISSUER=https://auth.example.com\n"
     );
     const original = readFileSync(join(dir, ".env.local"), "utf8");
     await assert.rejects(
@@ -173,10 +175,10 @@ test("first-run questions use hidden secrets; bridge secrets never copied to fro
   }
 });
 test("merge removes duplicate OIDC entries, retains unrelated comments", () => {
-  const merged = mergeText("# hi\nOIDC_ENABLED=false\nexport OIDC_ENABLED=false\nOTHER=yes\n", {
-    OIDC_ENABLED: "true",
+  const merged = mergeText("# hi\nOIDC_CLIENT_ID=old\nexport OIDC_CLIENT_ID=duplicate\nOTHER=yes\n", {
+    OIDC_CLIENT_ID: "fixture",
   });
-  assert.equal(merged.match(/OIDC_ENABLED/g).length, 1);
+  assert.equal(merged.match(/OIDC_CLIENT_ID/g).length, 1);
   assert(merged.includes("# hi"));
   assert(merged.includes("OTHER=yes"));
 });

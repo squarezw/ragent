@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import { getApiErrorMessage } from "./apiError";
 import { clearChatSelectionCache, clearSwrCache } from "./authUtils";
 
-import { isCookieAuthMode } from "./browserAuthMode";
 
 import { beginWorkspaceRequest, getWorkspaceSnapshot } from "./workspaceBrowser";
 
@@ -14,14 +13,7 @@ const workspaceRequests = new WeakMap<object, ReturnType<typeof beginWorkspaceRe
 
 
 instance.interceptors.request.use(async (config) => {
-  if (typeof window !== "undefined" && isCookieAuthMode() && !config.url?.includes("/api/user/me") && !config.url?.startsWith("/api/auth/")) await ensureSessionCurrent();
-  if (typeof window !== "undefined") {
-    const token = localStorage.getItem("ragent_token");
-    if (token && !isCookieAuthMode()) {
-      config.headers = config.headers || {};
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-  }
+  if (typeof window !== "undefined" && !config.url?.includes("/api/user/me") && !config.url?.startsWith("/api/auth/")) await ensureSessionCurrent();
   if (typeof window !== "undefined" && getWorkspaceSnapshot().enabled) {
     const url = new URL(config.url || "", window.location.origin);
     if (url.origin === window.location.origin && url.pathname.startsWith("/api/")) {
@@ -56,7 +48,7 @@ instance.interceptors.response.use(
     // Closing a view or replacing a request is normal cancellation, not an API failure.
     if (axios.isCancel(error) || error?.code === "ERR_CANCELED") return Promise.reject(error);
     if (error instanceof SessionRenewalError) return Promise.reject(error);
-    if (typeof window !== "undefined" && error.response?.status === 401 && isCookieAuthMode() && getAuthenticatedSession()) {
+    if (typeof window !== "undefined" && error.response?.status === 401 && getAuthenticatedSession()) {
       const config = error.config;
       if (!config?._sessionRetried && !config?.url?.includes("/api/user/me")) {
         try {

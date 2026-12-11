@@ -13,7 +13,7 @@ export default async function IdentityLoginPage({
   return (
     <IdentityLogin
       uid={uid}
-      restartUrl={settings ? new URL("/api/auth/oidc/start", settings.redirectUri).href : undefined}
+      restartUrl={new URL("/api/auth/oidc/start", settings.redirectUri).href}
       siteConfig={{
         icpNumber: process.env.ICP_NUMBER?.trim() ?? "",
         icpBeianUrl: "https://beian.miit.gov.cn/",

@@ -15,8 +15,8 @@ vm.runInNewContext(
 const { safeReturnTo, sealTransaction, openTransaction, localSessionTtl, readOidcSettings } =
   module.exports;
 const key = "a".repeat(64);
-test("OIDC defaults off; incomplete or insecure enabled configuration fails closed", () => {
-  assert.equal(readOidcSettings({}), null);
+test("unified login requires complete, secure configuration", () => {
+  assert.throws(() => readOidcSettings({}));
   assert.throws(() => readOidcSettings({ OIDC_ENABLED: "true" }));
   assert.throws(() =>
     readOidcSettings({ OIDC_ENABLED: "true", OIDC_ISSUER: "http://example.com" })
