@@ -1,4 +1,6 @@
 {
+  "createdByMe": "Created by me",
+  "organizationShared": "Shared by the organization",
   "creatorChatTitle": "Create with natural language",
   "creatorChatDescription": "Describe what you want your new Skill to do.",
   "creatorChatWithEmployee": "Chatting with {name}",

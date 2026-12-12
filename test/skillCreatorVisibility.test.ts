@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
-function harness(initialRole: string) {
+function harness(initialRole: string, currentUserId = 3) {
   let role = initialRole, cursor = 0;
   const states: any[] = [], effects: (() => void)[] = [];
   const jsx = (type: any, props: any) => ({ type, props: props || {} });
@@ -17,7 +17,7 @@ function harness(initialRole: string) {
       if (name === 'next-intl') return { useTranslations: () => (key: string) => key };
       if (name === 'next/navigation') return { useRouter: () => ({ push() {} }) };
       if (name === 'use-debounce') return { useDebounce: (v: any) => [v] };
-      if (name === '@/hooks/useCurrentUser') return { useCurrentUser: () => ({ user: { id: 3 }, loading: false }) };
+      if (name === '@/hooks/useCurrentUser') return { useCurrentUser: () => ({ user: { id: currentUserId }, loading: false }) };
       if (name === '@/lib/clientPermissions') return { checkSuperAdmin: () => role === 'super', checkTenantAdmin: () => role === 'tenant', checkDeptAdmin: () => role === 'dept' };
       if (name === '@/app/components/WorkspaceProvider') return { useWorkspace: () => ({ enabled: true, tenant: { id: 20 } }) };
       if (name === '@/hooks/useSkills') return { useSkills: () => ({ skills, loading: false }) };
@@ -54,4 +54,14 @@ test('losing administrator role immediately drops hidden creator filter and rese
   assert.equal(ordinary.filter(n => n.type === 'TableRow').length, 3);
   h.effects(); h.role('tenant');
   assert.equal(h.render().find(n => n.type === 'Select')!.props.value, 'all');
+});
+
+test('skills are grouped by current creator before other visible skills', () => {
+  const groups = harness('ordinary', 12).render().filter(n => n.type === 'TableBody');
+  assert.deepEqual(groups.map(n => n.props['aria-labelledby']), ['createdByMe', 'organizationShared']);
+  assert.match(JSON.stringify(groups[0]), /Skill B/);
+  assert.doesNotMatch(JSON.stringify(groups[0]), /Skill A/);
+  assert.match(JSON.stringify(groups[1]), /Skill A/);
+  assert.doesNotMatch(JSON.stringify(groups[1]), /Skill B/);
+  assert.equal(harness('ordinary').render().filter(n => n.type === 'TableBody').length, 1);
 });

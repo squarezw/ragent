@@ -112,6 +112,11 @@ export default function SkillsPage() {
     [creatorFiltered, category, fallback]
   );
 
+  const skillGroups = [
+    { key: "createdByMe", skills: filteredSkills.filter(skill => skill.user_id === user?.id) },
+    { key: "organizationShared", skills: filteredSkills.filter(skill => skill.user_id !== user?.id) },
+  ] as const;
+
   // 删除被引用时（409）弹引用应用清单
   const [referencedApps, setReferencedApps] = useState<SkillReference[] | null>(null);
   const [deletingSkill, setDeletingSkill] = useState<Skill | null>(null);
@@ -276,8 +281,15 @@ export default function SkillsPage() {
                       <TableHead className="text-right">{tc("actions")}</TableHead>
                     </TableRow>
                   </TableHeader>
-                  <TableBody>
-                    {filteredSkills.map((skill) => {
+                  {skillGroups.filter(group => group.skills.length > 0).map(group => (
+                    <TableBody key={group.key} aria-labelledby={group.key}>
+                      <tr className="border-y bg-muted/40">
+                        <th id={group.key} scope="rowgroup" colSpan={canFilterCreators ? 6 : 5}
+                          className="px-4 py-2 text-left text-sm font-semibold">
+                          {t(group.key)} <span className="ml-1 font-normal text-muted-foreground">{group.skills.length}</span>
+                        </th>
+                      </tr>
+                      {group.skills.map((skill) => {
                       const status = resolveReviewStatus(
                         skill.status,
                         skill.is_published ? "" : null
@@ -383,7 +395,8 @@ export default function SkillsPage() {
                         </TableRow>
                       );
                     })}
-                  </TableBody>
+                    </TableBody>
+                  ))}
                 </Table>
               )}
             </>
