@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 function fixture(methods = { phoneRegistration: true, phoneLogin: true, emailRegistration: false, emailLogin: false },
-  credential = "password", register = false, username = "alice") {
+  credential = "password", register = false, username = "alice", settingsLoading = false) {
   const submitted: any[] = [];
   const buttons: any[] = [];
   const forms: any[] = [];
@@ -28,6 +28,7 @@ function fixture(methods = { phoneRegistration: true, phoneLogin: true, emailReg
   const mocks: any = {
     react: {
       ...React,
+      useRef: () => ({ current: null }),
       useEffect: (fn: any) => {
         effect ??= fn;
       },
@@ -50,7 +51,7 @@ function fixture(methods = { phoneRegistration: true, phoneLogin: true, emailReg
     ])),
     "@/hooks/useSystemSettings": {
       useSystemSettings: () => ({
-        loading: false,
+        loading: settingsLoading,
         platformName: "RAgent",
         platformSubtitle: "existing subtitle",
       }),
@@ -165,4 +166,13 @@ test("email-only registration sends verification code and credentials, while log
   assert.equal(body.code, "123456");
   assert.equal(body.username, "alice");
   assert.equal(body.email, "alice@example.org");
+});
+
+test("settings loading keeps the credentials form visible and blocks submission", async () => {
+  const page = fixture(undefined, "password", false, "alice", true);
+  assert.ok(page.html.includes("preparingLogin"));
+  assert.ok(page.html.includes('id="username"') && page.html.includes('id="password"'));
+  assert.ok(page.buttons.find((button: any) => button.type === "submit").disabled);
+  await page.forms[0].onSubmit({ preventDefault() {} });
+  assert.equal(page.submitted.length, 0);
 });

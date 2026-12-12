@@ -15,6 +15,7 @@ import {
   Eye,
   EyeOff,
   Info,
+  Loader2,
   Lock,
   Shield,
   Smartphone,
@@ -22,7 +23,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import type { AuthMethods } from "@/lib/authMethods";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { loadCloudbaseAuth, type VerificationInfo } from "@/lib/cloudbaseClient";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -143,7 +144,24 @@ export function LoginPage({ siteConfig, interactionUid, restartUrl }: LoginPageP
     platformSubtitle,
     loginLeftPanelHtml,
     loading: systemSettingsLoading,
+    error: systemSettingsError,
   } = useSystemSettings();
+
+  const usernameInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
+
+  // The browser can accept typing or autofill before React attaches its handlers.
+  useEffect(() => {
+    const username = usernameInput.current?.value;
+    const password = passwordInput.current?.value;
+    if (username || password) {
+      setFormData(previous => ({
+        ...previous,
+        username: username || previous.username,
+        password: password || previous.password,
+      }));
+    }
+  }, []);
 
   // 判断是否应该显示自定义 HTML（只有在加载完成且有非空值时才显示）
   const shouldShowCustomHtml = !systemSettingsLoading && !!loginLeftPanelHtml?.trim();
@@ -419,7 +437,11 @@ export function LoginPage({ siteConfig, interactionUid, restartUrl }: LoginPageP
     </>
   );
 
+  const preparingLogin = !expired && !loginError && (
+    !interactionCsrf || (systemSettingsLoading && !systemSettingsError)
+  );
   const loginDisabled =
+    preparingLogin ||
     isLoading ||
     (!interactionCsrf) ||
     (credentialMethod !== "sms"
@@ -756,7 +778,8 @@ export function LoginPage({ siteConfig, interactionUid, restartUrl }: LoginPageP
                           <Input
                             id="username" autoComplete="username"
                             placeholder={t(methods?.emailLogin ? "usernameOrEmailPlaceholder" : "usernamePlaceholder")}
-                            value={formData.username}
+                            ref={usernameInput}
+                            defaultValue={formData.username}
                             onChange={(e) => setFormData({ ...formData, username: e.target.value })}
                           />
                         </div>
@@ -768,7 +791,9 @@ export function LoginPage({ siteConfig, interactionUid, restartUrl }: LoginPageP
                               id="password"
                               type={showPassword ? "text" : "password"}
                               placeholder={t("passwordPlaceholder")}
-                              value={formData.password}
+                              ref={passwordInput}
+                              autoComplete="current-password"
+                              defaultValue={formData.password}
                               onChange={(e) =>
                                 setFormData({
                                   ...formData,
@@ -836,9 +861,12 @@ export function LoginPage({ siteConfig, interactionUid, restartUrl }: LoginPageP
                     <Button
                       className="w-full"
                       type="submit"
+                      aria-busy={preparingLogin || isLoading}
                       disabled={loginDisabled}
                     >
-                      {isLoading ? t("loggingIn") : t("loginButton")}
+                      {preparingLogin ? (
+                        <><Loader2 aria-hidden="true" className="size-4 animate-spin" />{t("preparingLogin")}</>
+                      ) : isLoading ? t("loggingIn") : t("loginButton")}
                     </Button>
                     {!expired && loginError && <div className="text-red-600 text-sm mt-2">{loginError}</div>}
                   </form>
