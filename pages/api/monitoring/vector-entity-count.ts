@@ -1,4 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { getUserIdFromRequest, getTokenFromRequest } from "@/lib/auth";
+import { isSuperAdmin } from "@/lib/permissions";
 import axios from "axios";
 
 const EXTERNAL_API_BASE_URL = process.env.EXTERNAL_API_BASE_URL || "http://localhost:8010";
@@ -13,14 +15,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return;
   }
 
+  const userId = getUserIdFromRequest(req);
+  if (!userId) return res.status(401).end();
+
+  if (!(await isSuperAdmin(userId))) return res.status(403).end();
+
   try {
     // 调用 Python 后端的统计接口
     const response = await axios.get(`${EXTERNAL_API_BASE_URL}/api/v1/statistics/graph`, {
       headers: {
         ...(typeof req.headers["x-workspace-tenant-id"] === "string" ? { "X-Workspace-Tenant-ID": String(req.headers["x-workspace-tenant-id"]) } : {}),
         accept: "application/json",
-        // 监控接口可能不需要认证，但保持一致性
-        Authorization: req.headers.authorization,
+        Authorization: `Bearer ${getTokenFromRequest(req)}`,
       },
       timeout: 30000,
       validateStatus: (status) => status < 500,

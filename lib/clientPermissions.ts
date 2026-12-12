@@ -83,3 +83,8 @@ export function canManageDept(user: any, deptId: number): boolean {
 export function isPendingTenant(user: any): boolean {
   return !!user && user.tenant_id == null && !checkSuperAdmin(user);
 }
+
+/** Knowledge graph access requires the platform's built-in super administrator role. */
+export function canAccessKnowledgeGraph(user?: { roles?: { name: string; isSystem: boolean }[] } | null): boolean {
+  return user?.roles?.some(role => role.name === "超级管理员" && role.isSystem === true) ?? false;
+}

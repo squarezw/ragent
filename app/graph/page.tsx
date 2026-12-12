@@ -16,6 +16,8 @@ import axios from "@/lib/axios";
 import { Pagination, PaginationData } from "@/components/ui/pagination";
 import { useDatasets, Dataset } from "@/hooks/useDatasets";
 import { useTranslations } from "next-intl";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { canAccessKnowledgeGraph } from "@/lib/clientPermissions";
 import * as d3 from "d3";
 
 interface Triple {
@@ -40,6 +42,14 @@ interface GraphLink {
 }
 
 export default function GraphPage() {
+  const { user, loading } = useCurrentUser();
+  const tc = useTranslations("common");
+  if (loading) return <div>{tc("loading")}</div>;
+  if (!canAccessKnowledgeGraph(user)) return <div className="py-12 text-center">{tc("noPermission")}</div>;
+  return <KnowledgeGraph />;
+}
+
+function KnowledgeGraph() {
   const t = useTranslations("graph");
   const tc = useTranslations("common");
   const { datasets, loading: datasetsLoading, refresh } = useDatasets();
