@@ -1,4 +1,6 @@
 {
+  "createdByMe": "我创建的",
+  "organizationShared": "组织共享",
   "creatorChatTitle": "用自然语言创建",
   "creatorChatDescription": "描述你希望新 Skill 完成的任务。",
   "creatorChatWithEmployee": "正在与「{name}」对话",
