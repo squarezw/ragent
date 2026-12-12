@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useSystemSettings } from "@/hooks/useSystemSettings";
-import { checkSuperAdmin, checkTenantAdmin, isPendingTenant } from "@/lib/clientPermissions";
+import { canAccessKnowledgeGraph, checkSuperAdmin, checkTenantAdmin, isPendingTenant } from "@/lib/clientPermissions";
 import {
   Building2,
   GitGraph,
@@ -138,7 +138,7 @@ export default function AppSidebar() {
           path: "/products",
           visible: canManageOperation,
         },
-        { title: t("knowledgeGraph"), icon: GitGraph, path: "/graph", visible: canManageOperation },
+        { title: t("knowledgeGraph"), icon: GitGraph, path: "/graph", visible: canAccessKnowledgeGraph(user) },
       ],
     },
     {

@@ -1,8 +1,9 @@
 import { withKnowledgeWorkspace } from "@/lib/workspaceKnowledge";
 import { workspaceHeaders } from "@/lib/workspaceTenant";
 import type { NextApiRequest, NextApiResponse } from "next";
+import { isSuperAdmin } from "@/lib/permissions";
 import axios from "axios";
-import { requireAuth, getUserIdFromRequest } from "@/lib/auth";
+import { requireAuth, getTokenFromRequest, getUserIdFromRequest } from "@/lib/auth";
 
 const EXTERNAL_API_BASE_URL = process.env.EXTERNAL_API_BASE_URL || "http://localhost:8010";
 
@@ -20,6 +21,8 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     return res.status(401).json({ error: "未登录" });
   }
 
+  if (!(await isSuperAdmin(userId))) return res.status(403).end();
+
   if (req.method !== "GET") {
     return res.status(405).json({ error: "Method not allowed" });
   }
@@ -28,9 +31,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     const response = await axios.get(`${EXTERNAL_API_BASE_URL}/api/v1/statistics/graph`, {
       headers: { ...workspaceHeaders(req),
         accept: "application/json",
-        // Note: Python backend doesn't require auth for this endpoint based on the curl example
-        // but we'll pass it anyway for consistency
-        Authorization: req.headers.authorization,
+        Authorization: `Bearer ${getTokenFromRequest(req)}`,
       },
       timeout: 30000,
       validateStatus: (status) => status < 500,

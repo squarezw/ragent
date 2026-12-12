@@ -1,8 +1,9 @@
 import { withKnowledgeWorkspace } from "@/lib/workspaceKnowledge";
 import { workspaceHeaders } from "@/lib/workspaceTenant";
 import type { NextApiRequest, NextApiResponse } from "next";
+import { isSuperAdmin } from "@/lib/permissions";
 import axios from "axios";
-import { requireAuth, getUserIdFromRequest } from "@/lib/auth";
+import { requireAuth, getTokenFromRequest, getUserIdFromRequest } from "@/lib/auth";
 
 const EXTERNAL_API_BASE_URL = process.env.EXTERNAL_API_BASE_URL || "http://localhost:8010";
 
@@ -15,6 +16,8 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (!userId) {
     return res.status(401).json({ error: "未登录" });
   }
+
+  if (!(await isSuperAdmin(userId))) return res.status(403).end();
 
   if (req.method === "GET") {
     // 获取指定数据集的知识图谱数据
@@ -30,7 +33,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
         {
           headers: { ...workspaceHeaders(req),
             accept: "application/json",
-            Authorization: req.headers.authorization,
+            Authorization: `Bearer ${getTokenFromRequest(req)}`,
           },
           timeout: 30000,
           validateStatus: (status) => status < 500,
@@ -86,7 +89,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
         {
           headers: { ...workspaceHeaders(req),
             accept: "application/json",
-            Authorization: req.headers.authorization,
+            Authorization: `Bearer ${getTokenFromRequest(req)}`,
           },
           timeout: 30000,
           validateStatus: (status) => status < 500,
@@ -140,7 +143,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
         const datasetsRes = await axios.get(`${EXTERNAL_API_BASE_URL}/api/v1/datasets`, {
           headers: { ...workspaceHeaders(req),
             accept: "application/json",
-            Authorization: req.headers.authorization,
+            Authorization: `Bearer ${getTokenFromRequest(req)}`,
           },
           timeout: 30000,
           validateStatus: (status) => status < 500,
@@ -167,7 +170,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
             await axios.delete(`${EXTERNAL_API_BASE_URL}/api/v1/datasets/${dataset.id}/graph`, {
               headers: { ...workspaceHeaders(req),
                 accept: "application/json",
-                Authorization: req.headers.authorization,
+                Authorization: `Bearer ${getTokenFromRequest(req)}`,
               },
               timeout: 30000,
               validateStatus: (status) => status < 500,
@@ -209,7 +212,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
         {
           headers: { ...workspaceHeaders(req),
             accept: "application/json",
-            Authorization: req.headers.authorization,
+            Authorization: `Bearer ${getTokenFromRequest(req)}`,
           },
           timeout: 30000,
           validateStatus: (status) => status < 500,

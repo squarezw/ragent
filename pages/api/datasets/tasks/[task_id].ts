@@ -2,7 +2,7 @@ import { withKnowledgeWorkspace } from "@/lib/workspaceKnowledge";
 import { workspaceHeaders } from "@/lib/workspaceTenant";
 import type { NextApiRequest, NextApiResponse } from "next";
 import axios from "axios";
-import { requireAuth, getUserIdFromRequest } from "@/lib/auth";
+import { requireAuth, getTokenFromRequest, getUserIdFromRequest } from "@/lib/auth";
 
 const EXTERNAL_API_BASE_URL = process.env.EXTERNAL_API_BASE_URL || "http://localhost:8010";
 
@@ -33,7 +33,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     const response = await axios.get(`${EXTERNAL_API_BASE_URL}/api/v1/datasets/tasks/${task_id}`, {
       headers: { ...workspaceHeaders(req),
         accept: "application/json",
-        Authorization: req.headers.authorization,
+        Authorization: `Bearer ${getTokenFromRequest(req)}`,
       },
       timeout: 30000,
       validateStatus: (status) => status < 500,
