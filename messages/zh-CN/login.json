@@ -1,4 +1,5 @@
 {
+  "preparingLogin": "正在加载登录页…",
   "emailConflict": "用户名或邮箱已被使用。请修改后重新获取验证码。",
   "useEmailLogin": "请使用邮箱登录，或在此输入用户名。",
   "emailCode": "邮箱验证码",

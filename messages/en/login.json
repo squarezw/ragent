@@ -1,4 +1,5 @@
 {
+  "preparingLogin": "Loading sign-in…",
   "emailConflict": "This username or email is unavailable. Update your details and request a new code.",
   "useEmailLogin": "Choose email sign-in to use an email address, or enter your username.",
   "emailCode": "Email verification code",
