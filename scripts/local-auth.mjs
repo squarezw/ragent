@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -114,6 +114,9 @@ function compose(command) {
     status: ["ps"],
   }[command];
   if (!args) throw Error();
+  // The local MCP backend introspects tokens through the loopback-only port.
+  const runtime = JSON.parse(readFileSync(join(dir, "runtime.json"), "utf8"));
+  const mcpCompose = runtime.IDENTITY_MCP_RESOURCE_URL ? ["-f", join(root, "docker/compose.auth-mcp.yml")] : [];
   const result = spawnSync(
     "docker",
     [
@@ -124,6 +127,7 @@ function compose(command) {
       join(dir, "compose.env"),
       "-f",
       join(root, "docker/compose.auth.yml"),
+      ...mcpCompose,
       ...args,
     ],
     { stdio: "inherit", cwd: root }

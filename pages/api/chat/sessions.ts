@@ -192,6 +192,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const sessionsQuery = `
       SELECT 
         cs.id,
+        cs.id::text IN (
+          SELECT session_id FROM chat_runs WHERE client_request_id ~ '^mcp:[0-9a-f]{64}$'
+        ) AS has_mcp_turn,
         cs.created_at,
         cs.updated_at,
         cs.user_id,
@@ -225,6 +228,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // 格式化结果
     const sessions = sessionsResult.rows.map((row) => ({
       id: row.id,
+      hasMcpTurn: row.has_mcp_turn,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       userId: row.user_id,

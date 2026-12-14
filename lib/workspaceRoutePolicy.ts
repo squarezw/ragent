@@ -250,6 +250,7 @@ export function workspaceRoutePolicy(path: string): "exempt" | "covered" | "bloc
   if (workspaceRouteMatches("/api/v1/zn-oa/callback/[oa_request_id]", path)) return "exempt";
   // Public branding files are resource-scoped by their existing public OSS category.
   if (path.startsWith("/api/oss/system/")) return "exempt";
+  if (path === "/api/user/mcp-connections" || workspaceRouteMatches("/api/user/mcp-connections/[id]", path)) return "exempt";
   // Platform configuration and user preference routes retain their own authorization.
   if (/^\/api\/v1\/password\//.test(path)) return "exempt";
   if (

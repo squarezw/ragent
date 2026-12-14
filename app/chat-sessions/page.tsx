@@ -75,6 +75,7 @@ import { checkSuperAdmin, checkTenantAdmin } from "@/lib/clientPermissions";
 import type { TurnUsage } from "@/types/token-usage";
 
 interface Session {
+  hasMcpTurn: boolean;
   id: number;
   createdAt: string;
   updatedAt: string;
@@ -760,7 +761,10 @@ export default function ChatSessionsPage() {
                       )}
                     </TableCell>
                     <TableCell>
-                      <span className="text-sm">{session.app?.name || t("app")}</span>
+                      <div className="flex flex-col items-start gap-1">
+                        <span className="text-sm">{session.app?.name || t("app")}</span>
+                        {session.hasMcpTurn && <Badge variant="outline">MCP</Badge>}
+                      </div>
                     </TableCell>
                     <TableCell>{formatUpdateTime(session.updatedAt)}</TableCell>
                     <TableCell>
@@ -814,6 +818,7 @@ export default function ChatSessionsPage() {
                           <DialogHeader>
                             <DialogTitle>
                               {t("sessionDetails")} - #{session.id}
+                              {session.hasMcpTurn && <Badge variant="outline" className="ml-2">MCP</Badge>}
                             </DialogTitle>
                             <DialogDescription>
                               {t("userLabel")}: {session.user.nickname || session.user.username} |{" "}

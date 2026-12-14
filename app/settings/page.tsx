@@ -1,4 +1,6 @@
 "use client";
+import { toast } from "sonner";
+import { McpConnections } from "./McpConnections";
 import pkg from "../../package.json";
 import { useEffect, useState } from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -44,6 +46,19 @@ export default function SettingsPage() {
   const te = useTranslations("errors");
   const ts = useTranslations("success");
   const tc = useTranslations("common");
+
+  const mcpUrl = process.env.NEXT_PUBLIC_RAGENT_MCP_URL?.trim();
+  const [manualInstruction, setManualInstruction] = useState(false);
+  async function copyMcpInstruction() {
+    if (!mcpUrl) return;
+    try {
+      await navigator.clipboard.writeText(t("mcpInstruction", { url: mcpUrl }));
+      setManualInstruction(false);
+      toast.success(t("mcpCopied"));
+    } catch {
+      setManualInstruction(true);
+    }
+  }
 
   const [form, setForm] = useState({
     nickname: "",
@@ -392,6 +407,24 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {mcpUrl && (
+        <Card>
+          <CardHeader><CardTitle>{t("mcpTitle")}</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground">{t("mcpDescription")}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="break-all text-sm">{mcpUrl}</code>
+              <Button type="button" variant="outline" onClick={copyMcpInstruction}>{t("mcpCopy")}</Button>
+            </div>
+            {manualInstruction && (
+              <Input aria-label={t("mcpCopy")} readOnly value={t("mcpInstruction", { url: mcpUrl })}
+                onFocus={event => event.currentTarget.select()} autoFocus />
+            )}
+            <McpConnections key={user.id} />
+          </CardContent>
+        </Card>
+      )}
 
       {/* 修改密码 */}
       <Card>
