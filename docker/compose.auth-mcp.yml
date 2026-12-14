@@ -1,0 +1,4 @@
+# Loopback-only introspection for the local MCP resource server.
+services:
+  auth:
+    ports: ["127.0.0.1:8020:8020"]
