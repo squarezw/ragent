@@ -224,3 +224,27 @@ test("each event flushes compression without waiting for stream completion", asy
   assert.equal(res.writes.length, 1);
   assert.equal(flushes, 1);
 });
+
+test("browser planning and result requests preserve the same chat identity through the gateway", async () => {
+  const bodies: any[] = [];
+  const proxy = load(async (_url, options) => {
+    bodies.push(JSON.parse(String(options.body)));
+    return Response.json({ run_id: "test-run", session_id: "15" });
+  });
+  for (const metadata of [
+    { browser_step: true, browser_question: "Open the example form" },
+    { browser_result: "Verified browser result" },
+  ]) {
+    const res = response();
+    await proxy.proxyChatTurn(request({
+      method: "POST",
+      body: { question: "Open the example form", chat_id: "15", app_id: 16, ...metadata },
+    }), res, "start");
+    assert.equal(res.code, 200);
+  }
+  assert.deepEqual(bodies.map(body => body.chat_id), ["15", "15"]);
+  assert.equal(bodies[0].browser_question, "Open the example form");
+  assert.equal(bodies[0].browser_step, true);
+  assert.equal(bodies[1].browser_result, "Verified browser result");
+  assert.equal(workspaceRoutePolicy("/api/chat/attachments/ocr"), "covered");
+});

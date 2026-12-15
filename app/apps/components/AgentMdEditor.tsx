@@ -5,6 +5,8 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import MarkdownRenderer from "@/components/MarkdownRenderer";
 import {
   Dialog,
   DialogContent,
@@ -252,18 +254,36 @@ export default function AgentMdEditor({
                 </div>
               </section>
             )}
-            <Textarea
-              value={content}
-              onChange={(e) => {
-                setContent(e.target.value);
-                setDirty(true);
-              }}
-              rows={20}
-              className="font-mono text-sm"
-              placeholder={t("agentMdPlaceholder")}
-              disabled={!canManage}
-            />
-            <p className="text-xs text-muted-foreground">{t("agentMdHelp")}</p>
+            <Tabs defaultValue={canManage ? "edit" : "preview"}>
+              <TabsList>
+                <TabsTrigger value="edit">{t("contentEdit")}</TabsTrigger>
+                <TabsTrigger value="preview">{t("contentPreview")}</TabsTrigger>
+              </TabsList>
+              <TabsContent value="edit">
+                <Textarea
+                  value={content}
+                  onChange={(e) => {
+                    setContent(e.target.value);
+                    setDirty(true);
+                  }}
+                  rows={20}
+                  className="font-mono text-sm"
+                  placeholder={t("agentMdPlaceholder")}
+                  readOnly={!canManage}
+                  aria-label={t("agentMdMode")}
+                />
+                <p className="mt-2 text-xs text-muted-foreground">{t("agentMdHelp")}</p>
+              </TabsContent>
+              <TabsContent value="preview">
+                <div className="min-h-[200px] max-h-[480px] overflow-auto rounded-md border p-4">
+                  {content.trim() ? (
+                    <MarkdownRenderer content={content} />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">{t("previewEmpty")}</p>
+                  )}
+                </div>
+              </TabsContent>
+            </Tabs>
           </>
         )}
       </CardContent>
