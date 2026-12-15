@@ -189,6 +189,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       LEFT JOIN dept d ON u.dept_id = d.id
       LEFT JOIN apps a ON cs.app_id = a.id
       LEFT JOIN chat_session_detail csd ON cs.id = csd.session_id
+        AND NOT EXISTS (SELECT 1 FROM chat_runs r WHERE r.detail_id = csd.id
+                        AND r.projection->>'browser_step' = 'true')
       ${whereClause}
       GROUP BY cs.id, cs.created_at, cs.updated_at, cs.user_id, cs.summary, cs.app_id, u.nickname, u.username, u.email, d.name, d.code, a.name
       ORDER BY cs.created_at DESC

@@ -175,6 +175,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       FROM chat_session cs
       LEFT JOIN users u ON cs.user_id = u.id
       LEFT JOIN chat_session_detail csd ON cs.id = csd.session_id
+        AND NOT EXISTS (SELECT 1 FROM chat_runs r WHERE r.detail_id = csd.id
+                        AND r.projection->>'browser_step' = 'true')
       ${statsWhereClause}
     `;
 

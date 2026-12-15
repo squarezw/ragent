@@ -78,6 +78,7 @@ export const workspaceProxyRoutes = [
   "/api/tools/executions",
   "/api/tools/[id]/statistics",
   "/api/tools/[id]/test-connection",
+  "/api/chat/attachments/ocr",
   "/api/chat/turns",
   "/api/chat/turns/current",
   "/api/chat/turns/[id]",

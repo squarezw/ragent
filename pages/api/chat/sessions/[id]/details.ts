@@ -149,6 +149,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         attachments
       FROM chat_session_detail
       WHERE session_id = $1
+        AND NOT EXISTS (SELECT 1 FROM chat_runs r WHERE r.detail_id = chat_session_detail.id
+                        AND r.projection->>'browser_step' = 'true')
       ORDER BY submitted_at ASC
     `;
 

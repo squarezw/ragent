@@ -64,6 +64,9 @@ export async function proxyChatTurn(
       chat_id,
       app_id,
       enableWebSearch,
+      browser_step,
+      browser_result,
+      browser_question,
     } = req.body ?? {};
     if (typeof question !== "string" || !question.trim())
       return reject(400, "business", "MISSING_QUESTION", "Enter a question");
@@ -106,6 +109,9 @@ export async function proxyChatTurn(
       ...(req.body.interaction_mode === "voice" ? { interaction_mode: "voice" } : {}),
       ...(req.body.previous_voice_turn ? { previous_voice_turn: req.body.previous_voice_turn } : {}),
       messages,
+      browser_step,
+      browser_result,
+      browser_question,
       ...(datasetId ? { dataset_id: Array.isArray(datasetId) ? datasetId : [datasetId] } : {}),
       ...(Array.isArray(attachments) ? { attachments: chatAttachmentPayload(attachments) } : {}),
     });
