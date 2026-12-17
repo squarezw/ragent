@@ -58,7 +58,11 @@ test("cards use explicit detail links and chat actions support pointer, keyboard
   for (const style of ["hover:bg-primary/5", "hover:border-primary/40", "hover:shadow-lg"]) {
     assert.ok(card.includes(style), style);
   }
-  assert.equal(page.split("{detailsAction(app)}").length - 1, 2);
+  assert.equal(page.split("{detailsAction(app)}").length - 1, 1);
+  const grid = page.slice(page.indexOf("const card = ("), page.indexOf("</Card>"));
+  assert.match(grid, /<Link\s+href=\{`\/apps\/\$\{app.id\}`\}[\s\S]*?absolute inset-0 z-10/);
+  assert.match(grid, /\{!editable && detailsAction\(app\)\}/);
+  assert.equal(grid.split("relative z-20").length - 1, 2);
   assert.match(page, /href=\{`\/apps\/\$\{app.id\}`\}/);
   assert.match(page, /editable \? Edit : Eye/);
   assert.match(page, /<MessageCircle[^>]*\/>\s*<span>\{t\("chatAction"\)\}<\/span>/);
