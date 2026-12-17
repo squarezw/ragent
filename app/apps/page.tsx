@@ -420,8 +420,10 @@ export default function AppsPage() {
     }
   }, [formData, loadApps, isSuperAdmin, createTenantId, llmModels, modelAccess.includeCustom, departmentOptions, modelOwnerTenantId, t, tc]);
 
+  const canEditDetails = (app: App) => canEditApp(app, user, isSuperAdmin) || canManageTenantDefault(app, user);
+
   const detailsAction = (app: App) => {
-    const editable = canEditApp(app, user, isSuperAdmin) || canManageTenantDefault(app, user);
+    const editable = canEditDetails(app);
     const label = editable ? tc("edit") : tc("view");
     const Icon = editable ? Edit : Eye;
     return (
@@ -742,11 +744,17 @@ export default function AppsPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                   {renderApps.map((app) => {
                     const header = groupHeaders?.get(app.id);
+                    const editable = canEditDetails(app);
                     const card = (
                       <Card
                         key={app.id}
-                        className={`${styles.employee} ${app.status === "draft" ? styles.draft : ""} border-2 flex flex-col h-full hover:bg-primary/5 hover:border-primary/40 hover:shadow-lg motion-safe:transition-[background-color,border-color,box-shadow] motion-safe:duration-200`}
+                        className={`${styles.employee} ${app.status === "draft" ? styles.draft : ""} relative isolate border-2 flex flex-col h-full hover:bg-primary/5 hover:border-primary/40 hover:shadow-lg motion-safe:transition-[background-color,border-color,box-shadow] motion-safe:duration-200`}
                       >
+                        <Link
+                          href={`/apps/${app.id}`}
+                          aria-label={`${editable ? tc("edit") : tc("view")} · ${app.name}`}
+                          className="absolute inset-0 z-10 rounded-[inherit] focus-visible:ring-2 focus-visible:ring-ring"
+                        />
                         <CardHeader className="pb-3">
                           <div className="flex items-start gap-3">
                             <AppAvatar src={app.avatar_url} name={app.name} size={44} className={app.status === "draft" ? "grayscale" : undefined} />
@@ -820,10 +828,10 @@ export default function AppsPage() {
                             </div>
                           </div>
                           <div className="flex items-center justify-between pt-2 border-t mt-auto">
-                            <div>
+                            <div className="relative z-20">
                               {chatAction(app)}
                             </div>
-                            <div className="flex gap-1">
+                            <div className="relative z-20 flex gap-1">
                               <TooltipProvider>
                                 <Tooltip>
                                   <TooltipTrigger asChild>
@@ -859,7 +867,7 @@ export default function AppsPage() {
                                   </Tooltip>
                                 </TooltipProvider>
                               )}
-                              {detailsAction(app)}
+                              {!editable && detailsAction(app)}
                               {canEditApp(app, user, isSuperAdmin) && (
                                 <TooltipProvider>
                                   <Tooltip>
