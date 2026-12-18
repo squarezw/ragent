@@ -1,4 +1,8 @@
 "use client";
+import SettingsLayout, {
+  useSystemMenu,
+  type SettingsSection,
+} from "@/app/components/SettingsLayout";
 import { TenantModelsManager } from "@/components/TenantModelsManager";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -7,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
-import { Settings, Mail, Building2, Upload, Eye, Palette, Check } from "lucide-react";
+import { Mail, Building2, Upload, Eye, Palette, Check } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { checkSuperAdmin } from "@/lib/clientPermissions";
@@ -35,11 +39,7 @@ import { Badge } from "@/components/ui/badge";
 import { useTranslations } from "next-intl";
 
 // 清空图谱按钮组件
-function ClearGraphButton({
-  t,
-}: {
-  t: (key: string, params?: Record<string, string | number>) => string;
-}) {
+function ClearGraphButton({ t }: { t: ReturnType<typeof useTranslations<"systemSettings">> }) {
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
@@ -120,6 +120,7 @@ export default function SystemSettingsPage() {
   const { user, loading: userLoading } = useCurrentUser();
   const isSuperAdmin = checkSuperAdmin(user);
   const { mutate } = useSWRConfig();
+  const menu = useSystemMenu();
   const t = useTranslations("systemSettings");
   const tc = useTranslations("common");
 
@@ -151,7 +152,9 @@ export default function SystemSettingsPage() {
   });
   const [savedSystemSettings, setSavedSystemSettings] = useState(systemSettings);
   const [savedSmtpSettings, setSavedSmtpSettings] = useState(smtpSettings);
-  const workspaceDirty = JSON.stringify(systemSettings) !== JSON.stringify(savedSystemSettings) || JSON.stringify(smtpSettings) !== JSON.stringify(savedSmtpSettings);
+  const workspaceDirty =
+    JSON.stringify(systemSettings) !== JSON.stringify(savedSystemSettings) ||
+    JSON.stringify(smtpSettings) !== JSON.stringify(savedSmtpSettings);
   const [systemLoading, setSystemLoading] = useState(false);
   const [systemError, setSystemError] = useState<string | null>(null);
   const [systemSuccess, setSystemSuccess] = useState(false);
@@ -205,7 +208,7 @@ export default function SystemSettingsPage() {
               SMTP_USE_TLS: response.data.smtp_config.SMTP_USE_TLS ?? false,
               SMTP_USE_SSL: response.data.smtp_config.SMTP_USE_SSL ?? true,
             });
-          setSavedSmtpSettings({
+            setSavedSmtpSettings({
               SMTP_HOST: response.data.smtp_config.SMTP_HOST || "",
               SMTP_PORT: response.data.smtp_config.SMTP_PORT || 0,
               SMTP_USERNAME: response.data.smtp_config.SMTP_USERNAME || "",
@@ -227,7 +230,9 @@ export default function SystemSettingsPage() {
       }
     };
     void loadSystemSettings();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [userLoading, isSuperAdmin]);
 
   // 保存 SMTP 配置
@@ -309,11 +314,14 @@ export default function SystemSettingsPage() {
         login_left_panel_html: systemSettings.login_left_panel_html,
         theme_primary_color: systemSettings.theme_primary_color,
       });
-      setSavedSystemSettings((previous) => ({ ...previous,
+      setSavedSystemSettings((previous) => ({
+        ...previous,
         stt_model_mode: systemSettings.stt_model_mode,
         tts_model_mode: systemSettings.tts_model_mode,
-        platform_name: systemSettings.platform_name, platform_logo: systemSettings.platform_logo,
-        platform_subtitle: systemSettings.platform_subtitle, login_left_panel_html: systemSettings.login_left_panel_html,
+        platform_name: systemSettings.platform_name,
+        platform_logo: systemSettings.platform_logo,
+        platform_subtitle: systemSettings.platform_subtitle,
+        login_left_panel_html: systemSettings.login_left_panel_html,
         theme_primary_color: systemSettings.theme_primary_color,
       }));
       setSystemSuccess(true);
@@ -374,8 +382,10 @@ export default function SystemSettingsPage() {
       });
       // 更新 SWR 缓存以触发全局主题更新
       mutate("/api/system");
-      setSavedSystemSettings((previous) => ({ ...previous,
-        theme_primary_color: systemSettings.theme_primary_color, theme_secondary_color: systemSettings.theme_secondary_color,
+      setSavedSystemSettings((previous) => ({
+        ...previous,
+        theme_primary_color: systemSettings.theme_primary_color,
+        theme_secondary_color: systemSettings.theme_secondary_color,
         login_left_panel_html: systemSettings.login_left_panel_html,
       }));
       setThemeSuccess(true);
@@ -426,369 +436,199 @@ export default function SystemSettingsPage() {
   }
 
   if (!user) return null;
-  // One settings page for everyone; super admins additionally see the
-  // platform-wide sections (name/logo, SMTP, theme, billing rates).
-  if (!isSuperAdmin) {
-    return (
-      <div className="space-y-4">
-        <div className="flex items-center gap-2 mb-4">
-          <Settings className="h-5 w-5 text-primary" />
-          <h1 className="text-xl font-semibold">{t("title")}</h1>
-        </div>
-        <TenantModelsManager />
-        <GithubOAuthSection defaultOpen={false} />
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-4" data-workspace-dirty={workspaceDirty ? "true" : undefined}>
-      <div className="flex items-center gap-2 mb-4">
-        <Settings className="h-5 w-5 text-blue-600" />
-        <h1 className="text-xl font-semibold">{t("title")}</h1>
-      </div>
-
-      <div className="space-y-3">
-        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
-        {/* 平台设置 */}
-        <Card className="break-inside-avoid">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Building2 className="h-4 w-4" />
-              {t("platformSettings")}
-            </CardTitle>
-            <CardDescription className="text-xs text-muted-foreground">
-              {t("platformSettingsDesc")}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="space-y-2">
-              <Label htmlFor="platform_name" className="text-xs">
-                {t("platformName")}
-              </Label>
-              <Input
-                id="platform_name"
-                value={systemSettings.platform_name}
-                onChange={(e) =>
-                  setSystemSettings({
-                    ...systemSettings,
-                    platform_name: e.target.value,
-                  })
-                }
-                placeholder={t("platformNamePlaceholder")}
-                className="h-8 text-sm"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="platform_logo" className="text-xs">
-                {t("platformLogoUrl")}
-              </Label>
-              <div className="flex gap-2">
+  const sections: SettingsSection[] = [
+    {
+      ...menu.models,
+      content: <TenantModelsManager />,
+    },
+    { ...menu.github, content: <GithubOAuthSection /> },
+  ];
+  if (isSuperAdmin) {
+    sections.unshift(
+      {
+        ...menu.platform,
+        content: (
+          <Card className="break-inside-avoid">
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Building2 className="h-4 w-4" />
+                {t("platformSettings")}
+              </CardTitle>
+              <CardDescription className="text-xs text-muted-foreground">
+                {t("platformSettingsDesc")}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-2">
+                <Label htmlFor="platform_name" className="text-xs">
+                  {t("platformName")}
+                </Label>
                 <Input
-                  id="platform_logo"
-                  value={systemSettings.platform_logo}
+                  id="platform_name"
+                  value={systemSettings.platform_name}
                   onChange={(e) =>
                     setSystemSettings({
                       ...systemSettings,
-                      platform_logo: e.target.value,
+                      platform_name: e.target.value,
                     })
                   }
-                  placeholder={t("platformLogoPlaceholder")}
-                  className="h-8 text-sm flex-1"
+                  placeholder={t("platformNamePlaceholder")}
+                  className="h-8 text-sm"
                 />
-                <label htmlFor="logo-upload" className="cursor-pointer">
-                  <input
-                    id="logo-upload"
-                    type="file"
-                    accept="image/*"
-                    onChange={handleLogoUpload}
-                    className="hidden"
-                    disabled={logoUploading}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="platform_logo" className="text-xs">
+                  {t("platformLogoUrl")}
+                </Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="platform_logo"
+                    value={systemSettings.platform_logo}
+                    onChange={(e) =>
+                      setSystemSettings({
+                        ...systemSettings,
+                        platform_logo: e.target.value,
+                      })
+                    }
+                    placeholder={t("platformLogoPlaceholder")}
+                    className="h-8 text-sm flex-1"
                   />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 text-xs px-3"
-                    disabled={logoUploading}
-                    onClick={() => document.getElementById("logo-upload")?.click()}
-                  >
-                    <Upload className="h-3 w-3 inline mr-1" />
-                    {logoUploading ? t("uploading") : t("upload")}
-                  </Button>
-                </label>
+                  <label htmlFor="logo-upload" className="cursor-pointer">
+                    <input
+                      id="logo-upload"
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLogoUpload}
+                      className="hidden"
+                      disabled={logoUploading}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 text-xs px-3"
+                      disabled={logoUploading}
+                      onClick={() => document.getElementById("logo-upload")?.click()}
+                    >
+                      <Upload className="h-3 w-3 inline mr-1" />
+                      {logoUploading ? t("uploading") : t("upload")}
+                    </Button>
+                  </label>
+                </div>
               </div>
-            </div>
 
-            {systemSettings.platform_logo && (
-              <div className="flex items-center gap-2 p-2 bg-muted rounded">
-                <span className="text-xs text-muted-foreground">{t("logoPreview")}</span>
-                <img
-                  src={systemSettings.platform_logo}
-                  alt="Platform Logo"
-                  className="h-8 w-auto object-contain"
-                  onError={(e) => {
-                    e.currentTarget.style.display = "none";
+              {systemSettings.platform_logo && (
+                <div className="flex items-center gap-2 p-2 bg-muted rounded">
+                  <span className="text-xs text-muted-foreground">{t("logoPreview")}</span>
+                  <img
+                    src={systemSettings.platform_logo}
+                    alt="Platform Logo"
+                    className="h-8 w-auto object-contain"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                  />
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <Label htmlFor="platform_subtitle" className="text-xs">
+                  {t("platformSubtitle")}
+                </Label>
+                <Input
+                  id="platform_subtitle"
+                  value={systemSettings.platform_subtitle}
+                  onChange={(e) =>
+                    setSystemSettings({
+                      ...systemSettings,
+                      platform_subtitle: e.target.value,
+                    })
+                  }
+                  placeholder={t("platformSubtitlePlaceholder")}
+                  className="h-8 text-sm"
+                />
+                <p className="text-xs text-muted-foreground">{t("subtitleTip")}</p>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="stt_model_mode" className="text-xs">
+                  {t("speechRecognitionModel")}
+                </Label>
+                <select
+                  id="stt_model_mode"
+                  aria-describedby="stt_model_mode_help"
+                  className="h-8 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  value={systemSettings.stt_model_mode}
+                  onChange={(event) => {
+                    const stt_model_mode = event.target.value === "remote" ? "remote" : "local";
+                    setSystemSettings((previous) => ({ ...previous, stt_model_mode }));
                   }}
-                />
+                >
+                  <option value="local">{t("speechModelLocal")}</option>
+                  <option value="remote">{t("speechModelRemote")}</option>
+                </select>
+                <p id="stt_model_mode_help" className="text-xs text-muted-foreground">
+                  {systemSettings.stt_model_mode === "remote"
+                    ? t("speechModelRemoteHint")
+                    : t("speechModelLocalHint")}
+                </p>
               </div>
-            )}
 
-            <div className="space-y-2">
-              <Label htmlFor="platform_subtitle" className="text-xs">
-                {t("platformSubtitle")}
-              </Label>
-              <Input
-                id="platform_subtitle"
-                value={systemSettings.platform_subtitle}
-                onChange={(e) =>
-                  setSystemSettings({
-                    ...systemSettings,
-                    platform_subtitle: e.target.value,
-                  })
-                }
-                placeholder={t("platformSubtitlePlaceholder")}
-                className="h-8 text-sm"
-              />
-              <p className="text-xs text-muted-foreground">{t("subtitleTip")}</p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="stt_model_mode" className="text-xs">{t("speechRecognitionModel")}</Label>
-              <select
-                id="stt_model_mode"
-                aria-describedby="stt_model_mode_help"
-                className="h-8 w-full rounded-md border border-input bg-background px-3 text-sm"
-                value={systemSettings.stt_model_mode}
-                onChange={(event) => {
-                  const stt_model_mode = event.target.value === "remote" ? "remote" : "local";
-                  setSystemSettings((previous) => ({ ...previous, stt_model_mode }));
-                }}
-              >
-                <option value="local">{t("speechModelLocal")}</option>
-                <option value="remote">{t("speechModelRemote")}</option>
-              </select>
-              <p id="stt_model_mode_help" className="text-xs text-muted-foreground">
-                {systemSettings.stt_model_mode === "remote" ? t("speechModelRemoteHint") : t("speechModelLocalHint")}
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="tts_model_mode" className="text-xs">{t("speechSynthesis")}</Label>
-              <select
-                id="tts_model_mode"
-                aria-describedby="tts_model_mode_help"
-                className="h-8 w-full rounded-md border border-input bg-background px-3 text-sm"
-                value={systemSettings.tts_model_mode}
-                onChange={(event) => {
-                  const tts_model_mode = event.target.value === "remote" ? "remote" : "local";
-                  setSystemSettings((previous) => ({ ...previous, tts_model_mode }));
-                }}
-              >
-                <option value="local">{t("speechModelLocal")}</option>
-                <option value="remote">{t("speechModelRemote")}</option>
-              </select>
-              <p id="tts_model_mode_help" className="text-xs text-muted-foreground">
-                {systemSettings.tts_model_mode === "remote" ? t("speechSynthesisRemoteHint") : t("speechSynthesisLocalHint")}
-              </p>
-            </div>
-
-            {systemError && (
-              <div className="text-red-600 text-xs bg-red-50 p-2 rounded">{systemError}</div>
-            )}
-
-            {systemSuccess && (
-              <div className="text-green-600 text-xs bg-green-50 p-2 rounded">
-                {t("configSaved")}
-              </div>
-            )}
-
-            <Button
-              onClick={handleSaveSystemSettings}
-              disabled={systemLoading}
-              className="h-8 text-sm"
-            >
-              {systemLoading ? t("saving") : t("saveConfig")}
-            </Button>
-          </CardContent>
-        </Card>
-
-        <div className="min-w-0 space-y-3">
-        {/* SMTP 邮箱配置 */}
-        <CollapsibleCard
-          icon={<Mail className="h-4 w-4" />}
-          title={t("smtpSettings")}
-          description={t("smtpSettingsDesc")}
-          defaultOpen={false}
-        >
-            <div className="space-y-2">
-              <Label htmlFor="smtp_host" className="text-xs">
-                {t("smtpHost")}
-              </Label>
-              <Input
-                id="smtp_host"
-                value={smtpSettings.SMTP_HOST}
-                onChange={(e) =>
-                  setSmtpSettings({
-                    ...smtpSettings,
-                    SMTP_HOST: e.target.value,
-                  })
-                }
-                placeholder="smtp.feishu.cn"
-                className="h-8 text-sm"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="smtp_port" className="text-xs">
-                {t("smtpPort")}
-              </Label>
-              <Input
-                id="smtp_port"
-                type="number"
-                value={smtpSettings.SMTP_PORT === 0 ? "" : smtpSettings.SMTP_PORT}
-                onChange={(e) =>
-                  setSmtpSettings({
-                    ...smtpSettings,
-                    SMTP_PORT: parseInt(e.target.value) || 0,
-                  })
-                }
-                placeholder="465"
-                className="h-8 text-sm"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="smtp_username" className="text-xs">
-                {t("smtpUsername")}
-              </Label>
-              <Input
-                id="smtp_username"
-                value={smtpSettings.SMTP_USERNAME}
-                onChange={(e) =>
-                  setSmtpSettings({
-                    ...smtpSettings,
-                    SMTP_USERNAME: e.target.value,
-                  })
-                }
-                placeholder="your_email@example.com"
-                className="h-8 text-sm"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="smtp_password" className="text-xs">
-                {t("smtpPassword")}
-              </Label>
-              <Input
-                id="smtp_password"
-                type="password"
-                value={smtpSettings.SMTP_PASSWORD}
-                onChange={(e) =>
-                  setSmtpSettings({
-                    ...smtpSettings,
-                    SMTP_PASSWORD: e.target.value,
-                  })
-                }
-                placeholder="your_password"
-                className="h-8 text-sm"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="smtp_from_name" className="text-xs">
-                {t("senderName")}
-              </Label>
-              <Input
-                id="smtp_from_name"
-                value={smtpSettings.SMTP_FROM_NAME}
-                onChange={(e) =>
-                  setSmtpSettings({
-                    ...smtpSettings,
-                    SMTP_FROM_NAME: e.target.value,
-                  })
-                }
-                placeholder={t("senderNamePlaceholder")}
-                className="h-8 text-sm"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="smtp_from_email" className="text-xs">
-                {t("senderEmail")}
-              </Label>
-              <Input
-                id="smtp_from_email"
-                type="email"
-                value={smtpSettings.SMTP_FROM_EMAIL}
-                onChange={(e) =>
-                  setSmtpSettings({
-                    ...smtpSettings,
-                    SMTP_FROM_EMAIL: e.target.value,
-                  })
-                }
-                placeholder="sender@example.com"
-                className="h-8 text-sm"
-              />
-            </div>
-
-            <div className="flex items-center gap-4">
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="smtp_use_tls"
-                  checked={smtpSettings.SMTP_USE_TLS}
-                  onCheckedChange={(checked) =>
-                    setSmtpSettings({
-                      ...smtpSettings,
-                      SMTP_USE_TLS: !!checked,
-                    })
-                  }
-                />
-                <Label htmlFor="smtp_use_tls" className="text-xs cursor-pointer">
-                  {t("useTls")}
+              <div className="space-y-2">
+                <Label htmlFor="tts_model_mode" className="text-xs">
+                  {t("speechSynthesis")}
                 </Label>
+                <select
+                  id="tts_model_mode"
+                  aria-describedby="tts_model_mode_help"
+                  className="h-8 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  value={systemSettings.tts_model_mode}
+                  onChange={(event) => {
+                    const tts_model_mode = event.target.value === "remote" ? "remote" : "local";
+                    setSystemSettings((previous) => ({ ...previous, tts_model_mode }));
+                  }}
+                >
+                  <option value="local">{t("speechModelLocal")}</option>
+                  <option value="remote">{t("speechModelRemote")}</option>
+                </select>
+                <p id="tts_model_mode_help" className="text-xs text-muted-foreground">
+                  {systemSettings.tts_model_mode === "remote"
+                    ? t("speechSynthesisRemoteHint")
+                    : t("speechSynthesisLocalHint")}
+                </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="smtp_use_ssl"
-                  checked={smtpSettings.SMTP_USE_SSL}
-                  onCheckedChange={(checked) =>
-                    setSmtpSettings({
-                      ...smtpSettings,
-                      SMTP_USE_SSL: !!checked,
-                    })
-                  }
-                />
-                <Label htmlFor="smtp_use_ssl" className="text-xs cursor-pointer">
-                  {t("useSsl")}
-                </Label>
-              </div>
-            </div>
+              {systemError && (
+                <div className="text-red-600 text-xs bg-red-50 p-2 rounded">{systemError}</div>
+              )}
 
-            {smtpError && (
-              <div className="text-red-600 text-xs bg-red-50 p-2 rounded">{smtpError}</div>
-            )}
+              {systemSuccess && (
+                <div className="text-green-600 text-xs bg-green-50 p-2 rounded">
+                  {t("configSaved")}
+                </div>
+              )}
 
-            {smtpSuccess && (
-              <div className="text-green-600 text-xs bg-green-50 p-2 rounded">
-                {t("configSaved")}
-              </div>
-            )}
-
-            <Button onClick={handleSaveSmtp} disabled={smtpLoading} className="h-8 text-sm">
-              {smtpLoading ? t("saving") : t("saveConfig")}
-            </Button>
-        </CollapsibleCard>
-
-        {/* 主题设置 */}
-        <CollapsibleCard
-          icon={<Palette className="h-4 w-4" />}
-          title={t("themeSettings")}
-          description={t("themeSettingsDesc")}
-          defaultOpen={false}
-        >
+              <Button
+                onClick={handleSaveSystemSettings}
+                disabled={systemLoading}
+                className="h-8 text-sm"
+              >
+                {systemLoading ? t("saving") : t("saveConfig")}
+              </Button>
+            </CardContent>
+          </Card>
+        ),
+      },
+      {
+        ...menu.theme,
+        content: (
+          <CollapsibleCard
+            icon={<Palette className="h-4 w-4" />}
+            title={t("themeSettings")}
+            description={t("themeSettingsDesc")}
+            defaultOpen
+          >
             {/* 主色调选择 */}
             <div className="space-y-3 p-3 bg-muted rounded-lg">
               <Label className="text-xs font-medium">{t("primaryColor")}</Label>
@@ -1087,41 +927,215 @@ export default function SystemSettingsPage() {
             >
               {themeLoading ? t("saving") : t("saveConfig")}
             </Button>
-        </CollapsibleCard>
-        <GithubOAuthSection defaultOpen={false} />
-        </div>
-        </div>
-        <TenantModelsManager />
-      </div>
+          </CollapsibleCard>
+        ),
+      },
+      {
+        ...menu.smtp,
+        content: (
+          <CollapsibleCard
+            icon={<Mail className="h-4 w-4" />}
+            title={t("smtpSettings")}
+            description={t("smtpSettingsDesc")}
+            defaultOpen
+          >
+            <div className="space-y-2">
+              <Label htmlFor="smtp_host" className="text-xs">
+                {t("smtpHost")}
+              </Label>
+              <Input
+                id="smtp_host"
+                value={smtpSettings.SMTP_HOST}
+                onChange={(e) =>
+                  setSmtpSettings({
+                    ...smtpSettings,
+                    SMTP_HOST: e.target.value,
+                  })
+                }
+                placeholder="smtp.feishu.cn"
+                className="h-8 text-sm"
+              />
+            </div>
 
-      {/* 计费系数。原先是 /billing/rates 独立页面，收进系统设置 ——
-          它是全站唯一一份配置（不分租户），和这一页其余内容同性质，
-          单开一级菜单占位不配它的使用频率。 */}
-      <CollapsibleCard
-        icon={null}
-        title={t("billingRatesTitle")}
-        description={t("billingRatesDesc")}
-        defaultOpen={false}
-      >
-        <BillingRatesSection />
-      </CollapsibleCard>
+            <div className="space-y-2">
+              <Label htmlFor="smtp_port" className="text-xs">
+                {t("smtpPort")}
+              </Label>
+              <Input
+                id="smtp_port"
+                type="number"
+                value={smtpSettings.SMTP_PORT === 0 ? "" : smtpSettings.SMTP_PORT}
+                onChange={(e) =>
+                  setSmtpSettings({
+                    ...smtpSettings,
+                    SMTP_PORT: parseInt(e.target.value) || 0,
+                  })
+                }
+                placeholder="465"
+                className="h-8 text-sm"
+              />
+            </div>
 
-      {/* Dangerous 区域，仅超级管理员可见 */}
-      <Card className="border-red-200">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-red-600 flex items-center gap-2 text-base">
-            {t("dangerousOperations")}
-          </CardTitle>
-          <CardDescription className="text-red-600 text-xs">
-            {t("dangerousOperationsDesc")}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="pt-0">
-          <div className="bg-red-50 border border-red-200 rounded p-2.5 flex flex-col gap-1.5">
-            <ClearGraphButton t={t} />
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
+            <div className="space-y-2">
+              <Label htmlFor="smtp_username" className="text-xs">
+                {t("smtpUsername")}
+              </Label>
+              <Input
+                id="smtp_username"
+                value={smtpSettings.SMTP_USERNAME}
+                onChange={(e) =>
+                  setSmtpSettings({
+                    ...smtpSettings,
+                    SMTP_USERNAME: e.target.value,
+                  })
+                }
+                placeholder="your_email@example.com"
+                className="h-8 text-sm"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="smtp_password" className="text-xs">
+                {t("smtpPassword")}
+              </Label>
+              <Input
+                id="smtp_password"
+                type="password"
+                value={smtpSettings.SMTP_PASSWORD}
+                onChange={(e) =>
+                  setSmtpSettings({
+                    ...smtpSettings,
+                    SMTP_PASSWORD: e.target.value,
+                  })
+                }
+                placeholder="your_password"
+                className="h-8 text-sm"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="smtp_from_name" className="text-xs">
+                {t("senderName")}
+              </Label>
+              <Input
+                id="smtp_from_name"
+                value={smtpSettings.SMTP_FROM_NAME}
+                onChange={(e) =>
+                  setSmtpSettings({
+                    ...smtpSettings,
+                    SMTP_FROM_NAME: e.target.value,
+                  })
+                }
+                placeholder={t("senderNamePlaceholder")}
+                className="h-8 text-sm"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="smtp_from_email" className="text-xs">
+                {t("senderEmail")}
+              </Label>
+              <Input
+                id="smtp_from_email"
+                type="email"
+                value={smtpSettings.SMTP_FROM_EMAIL}
+                onChange={(e) =>
+                  setSmtpSettings({
+                    ...smtpSettings,
+                    SMTP_FROM_EMAIL: e.target.value,
+                  })
+                }
+                placeholder="sender@example.com"
+                className="h-8 text-sm"
+              />
+            </div>
+
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="smtp_use_tls"
+                  checked={smtpSettings.SMTP_USE_TLS}
+                  onCheckedChange={(checked) =>
+                    setSmtpSettings({
+                      ...smtpSettings,
+                      SMTP_USE_TLS: !!checked,
+                    })
+                  }
+                />
+                <Label htmlFor="smtp_use_tls" className="text-xs cursor-pointer">
+                  {t("useTls")}
+                </Label>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="smtp_use_ssl"
+                  checked={smtpSettings.SMTP_USE_SSL}
+                  onCheckedChange={(checked) =>
+                    setSmtpSettings({
+                      ...smtpSettings,
+                      SMTP_USE_SSL: !!checked,
+                    })
+                  }
+                />
+                <Label htmlFor="smtp_use_ssl" className="text-xs cursor-pointer">
+                  {t("useSsl")}
+                </Label>
+              </div>
+            </div>
+
+            {smtpError && (
+              <div className="text-red-600 text-xs bg-red-50 p-2 rounded">{smtpError}</div>
+            )}
+
+            {smtpSuccess && (
+              <div className="text-green-600 text-xs bg-green-50 p-2 rounded">
+                {t("configSaved")}
+              </div>
+            )}
+
+            <Button onClick={handleSaveSmtp} disabled={smtpLoading} className="h-8 text-sm">
+              {smtpLoading ? t("saving") : t("saveConfig")}
+            </Button>
+          </CollapsibleCard>
+        ),
+      }
+    );
+    sections.push(
+      {
+        ...menu.billing,
+        content: (
+          <CollapsibleCard
+            icon={null}
+            title={t("billingRatesTitle")}
+            description={t("billingRatesDesc")}
+            defaultOpen
+          >
+            <BillingRatesSection />
+          </CollapsibleCard>
+        ),
+      },
+      {
+        ...menu.danger,
+        content: (
+          <Card className="border-red-200">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-red-600 flex items-center gap-2 text-base">
+                {t("dangerousOperations")}
+              </CardTitle>
+              <CardDescription className="text-red-600 text-xs">
+                {t("dangerousOperationsDesc")}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="pt-0">
+              <div className="bg-red-50 border border-red-200 rounded p-2.5 flex flex-col gap-1.5">
+                <ClearGraphButton t={t} />
+              </div>
+            </CardContent>
+          </Card>
+        ),
+      }
+    );
+  }
+  return <SettingsLayout system sections={sections} dirty={workspaceDirty} />;
 }

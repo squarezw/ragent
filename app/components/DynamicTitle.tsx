@@ -14,6 +14,7 @@ const routeTitleKeys: { [key: string]: string } = {
   "/organization": "organization",
   "/platform-settings": "platformSettings",
   "/user": "userManagement",
+  "/system-settings": "systemSettings",
   "/settings": "settings",
   "/monitoring": "systemMonitoring",
   "/about": "about",

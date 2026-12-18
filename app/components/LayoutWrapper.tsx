@@ -2,6 +2,8 @@
 
 import { usePathname } from "next/navigation";
 import TenantBoundary from "./TenantBoundary";
+import { useState } from "react";
+import { SettingsMenuTarget } from "./SettingsLayout";
 import AppSidebar from "./AppSidebar";
 import { SidebarProvider, SidebarInset, SidebarTrigger } from "@/components/ui/sidebar";
 import HeaderActions from "./HeaderActions";
@@ -26,6 +28,8 @@ const COLLAPSED_SIDEBAR_PATHS = [
 
 export default function LayoutWrapper({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const [menuTarget, setMenuTarget] = useState<HTMLDivElement | null>(null);
+  const settings = pathname === "/settings" || pathname === "/system-settings";
   const isChat = pathname === "/chat";
 
   // 检查是否是公开路径
@@ -42,32 +46,40 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
   return (
     <UserProvider>
       <WorkspaceProvider>
-      <SidebarProvider defaultOpen={!shouldCollapseSidebar}>
-        <div
-          className="flex w-full overflow-hidden h-screen"
-          style={isChat ? { height: "100dvh" } : undefined}
-        >
-          <AppSidebar />
-          <SidebarInset className={`flex-1 min-w-0 ${isChat ? "h-full min-h-0" : "h-screen"}`}>
-            <header className={`flex h-16 shrink-0 items-center justify-between border-b px-2 sm:px-6 ${isChat ? styles.chatHeader : ""}`}>
-              <div className="flex items-center gap-4">
-                <SidebarTrigger />
-                <DynamicTitle />
-              </div>
-              <HeaderActions />
-            </header>
-            <main
-              className={
-                isChat
-                  ? "flex flex-1 min-h-0 min-w-0 overflow-hidden px-2 sm:px-6 pt-1"
-                  : "flex-1 overflow-y-auto p-2 sm:p-6 min-w-0"
-              }
-            >
-              <WorkspaceBoundary><TenantBoundary>{children}</TenantBoundary></WorkspaceBoundary>
-            </main>
-          </SidebarInset>
-        </div>
-      </SidebarProvider>
+        <SidebarProvider defaultOpen={!shouldCollapseSidebar}>
+          <div
+            className="flex w-full overflow-hidden h-screen"
+            style={isChat ? { height: "100dvh" } : undefined}
+          >
+            <AppSidebar settingsMenuRef={settings ? setMenuTarget : undefined} />
+            <SidebarInset className={`flex-1 min-w-0 ${isChat ? "h-full min-h-0" : "h-screen"}`}>
+              <header
+                className={`flex h-16 shrink-0 items-center justify-between border-b px-2 sm:px-6 ${isChat ? styles.chatHeader : ""}`}
+              >
+                <div className="flex items-center gap-4">
+                  <SidebarTrigger />
+                  <DynamicTitle />
+                </div>
+                <HeaderActions />
+              </header>
+              <main
+                className={
+                  settings
+                    ? "min-w-0 flex-1 overflow-y-auto bg-muted/50"
+                    : isChat
+                      ? "flex flex-1 min-h-0 min-w-0 overflow-hidden px-2 sm:px-6 pt-1"
+                      : "flex-1 overflow-y-auto p-2 sm:p-6 min-w-0"
+                }
+              >
+                <SettingsMenuTarget.Provider value={menuTarget}>
+                  <WorkspaceBoundary>
+                    <TenantBoundary>{children}</TenantBoundary>
+                  </WorkspaceBoundary>
+                </SettingsMenuTarget.Provider>
+              </main>
+            </SidebarInset>
+          </div>
+        </SidebarProvider>
       </WorkspaceProvider>
     </UserProvider>
   );
