@@ -1,4 +1,6 @@
 {
+  "selectSection": "Select a setting from the sidebar.",
+  "openMenu": "Choose a setting",
   "title": "System Settings",
   "clearAllGraphs": "Clear All Graphs",
   "clearAllGraphsConfirm": "Are you sure you want to clear all knowledge graphs? This will delete all entities and relationships, and cannot be undone!",

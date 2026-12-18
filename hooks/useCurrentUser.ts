@@ -23,6 +23,7 @@ const UserContext = createContext<{
   loading: boolean;
   logout: () => Promise<void>;
   refetch: () => Promise<void>;
+  applySavedProfile: (profile: { id: number; nickname: string; email: string | null }) => void;
 } | null>(null);
 
 // 获取用户的函数
@@ -107,6 +108,13 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  // A profile save returns only a subset of /me. Keep the current session and permissions.
+  const applySavedProfile = ({ id, nickname, email }: { id: number; nickname: string; email: string | null }) => {
+    if (!globalUser || globalUser.id !== id || logoutInProgress || locallySignedOut) return;
+    globalUser = { ...globalUser, nickname, email };
+    setUser(globalUser);
+  };
+
   const refetch = async () => {
     // 清除缓存，强制重新获取
     globalUser = null;
@@ -141,7 +149,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
 
   return React.createElement(
     UserContext.Provider,
-    { value: { user, loading, logout, refetch } },
+    { value: { user, loading, logout, refetch, applySavedProfile } },
     children
   );
 }

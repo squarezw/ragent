@@ -1,13 +1,14 @@
 "use client";
 import { toast } from "sonner";
 import { McpConnections } from "./McpConnections";
+import SettingsLayout, { type SettingsSection } from "@/app/components/SettingsLayout";
 import pkg from "../../package.json";
 import { useEffect, useState } from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Building2, Users, ShieldCheck, QrCode } from "lucide-react";
+import { Building2, Users, UserRound, KeyRound, Plug, Smartphone, QrCode } from "lucide-react";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import axios from "@/lib/axios";
 import { validatePassword } from "@/lib/utils";
@@ -34,15 +35,16 @@ interface UserInfo {
 }
 
 export default function SettingsPage() {
-  const { user, loading, refetch } = useCurrentUser();
+  const { user, loading, refetch, applySavedProfile } = useCurrentUser();
   const [userInfo, setUserInfo] = useState<UserInfo | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [passwordFeedback, setPasswordFeedback] = useState(false);
   const [success, setSuccess] = useState("");
   const [showWechatQR, setShowWechatQR] = useState(false);
   const [qrCodeUrl, setQrCodeUrl] = useState("");
   const [qrLoading, setQrLoading] = useState(false);
-  const t = useTranslations("settings");
+  const profileLabels = useTranslations("settings");
   const te = useTranslations("errors");
   const ts = useTranslations("success");
   const tc = useTranslations("common");
@@ -52,9 +54,9 @@ export default function SettingsPage() {
   async function copyMcpInstruction() {
     if (!mcpUrl) return;
     try {
-      await navigator.clipboard.writeText(t("mcpInstruction", { url: mcpUrl }));
+      await navigator.clipboard.writeText(profileLabels("mcpInstruction", { url: mcpUrl }));
       setManualInstruction(false);
-      toast.success(t("mcpCopied"));
+      toast.success(profileLabels("mcpCopied"));
     } catch {
       setManualInstruction(true);
     }
@@ -84,6 +86,7 @@ export default function SettingsPage() {
   }, [user]);
 
   const handleSaveProfile = async () => {
+    setPasswordFeedback(false);
     setError("");
     setSuccess("");
 
@@ -105,17 +108,7 @@ export default function SettingsPage() {
         email: form.email.trim() || null,
       });
 
-      // 更新本地用户信息
-      if (userInfo) {
-        setUserInfo({
-          ...userInfo,
-          nickname: form.nickname,
-          email: response.data.user.email,
-          phone: response.data.user.phone,
-        });
-      }
-
-      await refetch();
+      applySavedProfile(response.data.user);
       setSuccess(ts("personalInfoUpdated"));
     } catch (error: any) {
       if (
@@ -139,6 +132,7 @@ export default function SettingsPage() {
   };
 
   const handleChangePassword = async () => {
+    setPasswordFeedback(true);
     setError("");
     setSuccess("");
 
@@ -186,6 +180,7 @@ export default function SettingsPage() {
   };
 
   const handleWechatBind = async () => {
+    setPasswordFeedback(false);
     setError("");
     setSuccess("");
 
@@ -216,10 +211,11 @@ export default function SettingsPage() {
   };
 
   const handleWechatUnbind = async () => {
+    setPasswordFeedback(false);
     setError("");
     setSuccess("");
 
-    if (!confirm(t("confirmUnbind"))) {
+    if (!confirm(profileLabels("confirmUnbind"))) {
       return;
     }
 
@@ -252,7 +248,7 @@ export default function SettingsPage() {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-        <span className="ml-2">{loading ? tc("loading") : t("syncingUserData")}</span>
+        <span className="ml-2">{loading ? tc("loading") : profileLabels("syncingUserData")}</span>
       </div>
     );
   }
@@ -262,228 +258,295 @@ export default function SettingsPage() {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="text-center">
-          <p className="text-muted-foreground">{t("cannotLoadUser")}</p>
+          <p className="text-muted-foreground">{profileLabels("cannotLoadUser")}</p>
           <Button variant="outline" className="mt-2" onClick={() => window.location.reload()}>
-            {t("reload")}
+            {profileLabels("reload")}
           </Button>
         </div>
       </div>
     );
   }
 
-  return (
-    <div className="space-y-6" data-workspace-dirty={form.nickname !== (userInfo.nickname || "") || form.email !== (userInfo.email || "") || !!form.currentPassword || !!form.newPassword || !!form.confirmPassword ? "true" : undefined}>
-      {/* 账户信息和个人信息并排显示 */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* 账户信息卡片 */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5" />
-              {t("accountInfo")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 gap-4">
-              <div>
-                <label className="block text-sm font-medium mb-1">{t("username")}</label>
-                <Input value={userInfo.username} disabled />
+  const sections: SettingsSection[] = [
+    {
+      id: "account",
+      title: profileLabels("accountInfo"),
+      icon: UserRound,
+      content: (
+        <>
+          <Card className="p-5 sm:p-6">
+            <div className="flex items-center gap-4">
+              <div
+                aria-hidden="true"
+                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xl font-semibold text-primary"
+              >
+                {Array.from((userInfo.nickname || userInfo.username).trim())[0]?.toUpperCase()}
               </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">{t("userId")}</label>
-                <Input value={userInfo.id.toString()} disabled />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">{t("identity")}</label>
-                <Badge
-                  variant={
-                    userInfo.roles?.[0]?.isSystem && userInfo.roles?.[0]?.name === "超级管理员"
-                      ? "default"
-                      : "outline"
-                  }
-                  className="w-fit"
-                >
-                  {userInfo.roles?.[0]?.name || t("normalUser")}
-                </Badge>
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">{tc("status")}</label>
-                <Badge variant={userInfo.status === "active" ? "default" : "secondary"}>
-                  {userInfo.status === "active" ? tc("active") : tc("inactive")}
-                </Badge>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="break-all text-lg font-semibold">
+                    {userInfo.nickname || userInfo.username}
+                  </h2>
+                  <Badge variant="secondary">
+                    {userInfo.roles?.[0]?.name || profileLabels("normalUser")}
+                  </Badge>
+                  <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span
+                      className={
+                        userInfo.status === "active"
+                          ? "h-2 w-2 rounded-full bg-emerald-500"
+                          : "h-2 w-2 rounded-full bg-muted-foreground"
+                      }
+                    />
+                    {userInfo.status === "active" ? tc("active") : tc("inactive")}
+                  </span>
+                </div>
+                <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
+                  <span className="break-all">
+                    {profileLabels("username")} · {userInfo.username}
+                  </span>
+                  <span className="tabular-nums">
+                    {profileLabels("userId")} · {userInfo.id}
+                  </span>
+                </div>
               </div>
             </div>
-
-            {userInfo.tenant_name && (
-              <div className="flex items-center gap-2 p-3 bg-muted rounded-lg">
-                <Building2 className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm text-muted-foreground">{userInfo.tenant_name}</span>
+            {(userInfo.tenant_name || userInfo.dept_name) && (
+              <div
+                className="mt-5 flex flex-wrap border-t pt-4 text-sm text-muted-foreground"
+                style={{ gap: "10px 32px" }}
+              >
+                {userInfo.tenant_name && (
+                  <span className="flex items-center gap-2 break-all">
+                    <Building2 size={16} className="shrink-0" />
+                    {userInfo.tenant_name}
+                  </span>
+                )}
+                {userInfo.dept_name && (
+                  <span className="flex items-center gap-2 break-all">
+                    <Users size={16} className="shrink-0" />
+                    {userInfo.dept_name}
+                  </span>
+                )}
               </div>
             )}
-
-            {userInfo.dept_name && (
-              <div className="flex items-center gap-2 p-3 bg-muted rounded-lg">
-                <Users className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm text-muted-foreground">{userInfo.dept_name}</span>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* 个人信息编辑 */}
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("personalInfo")}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 gap-4">
-              <div>
-                <label className="block text-sm font-medium mb-1">{t("nickname")} *</label>
-                <Input
-                  value={form.nickname}
-                  onChange={(e) => setForm({ ...form, nickname: e.target.value })}
-                  placeholder={t("nicknamePlaceholder")}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">{t("email")}</label>
-                <Input
-                  value={form.email}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  placeholder={t("emailPlaceholder")}
-                />
-              </div>
-              <div>
-                <label htmlFor="profile-phone" className="block text-sm font-medium mb-1">
-                  {t("phone")}
+          </Card>
+          <Card className="p-5 sm:p-6">
+            <h2 className="text-base font-semibold">{profileLabels("personalInfo")}</h2>
+            <div className="mt-5 grid gap-5 md:grid-cols-2">
+              <div className="space-y-2">
+                <label htmlFor="profile-nickname" className="text-sm font-medium">
+                  {profileLabels("nickname")} <span className="text-destructive">*</span>
                 </label>
                 <Input
-                  id="profile-phone"
-                  type="tel"
-                  autoComplete="tel"
-                  value={form.phone}
-                  readOnly
-                  className="bg-muted text-muted-foreground"
-                  placeholder={t("phonePlaceholder")}
+                  id="profile-nickname"
+                  required
+                  autoComplete="nickname"
+                  value={form.nickname}
+                  onChange={(e) => setForm({ ...form, nickname: e.target.value })}
+                  placeholder={profileLabels("nicknamePlaceholder")}
                 />
-                <PhoneChangeForm
-                  onChanged={async () => {
-                    await refetch();
-                    setSuccess(t("phoneChangeSuccess"));
-                  }}
+              </div>
+              <div className="space-y-2">
+                <label htmlFor="profile-email" className="text-sm font-medium">
+                  {profileLabels("email")}
+                </label>
+                <Input
+                  id="profile-email"
+                  type="email"
+                  autoComplete="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  placeholder={profileLabels("emailPlaceholder")}
+                />
+              </div>
+            </div>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Button onClick={handleSaveProfile} disabled={saving}>
+                {saving ? profileLabels("saving") : profileLabels("savePersonalInfo")}
+              </Button>
+              {!passwordFeedback && error && (
+                <span role="alert" className="text-sm text-destructive">
+                  {error}
+                </span>
+              )}
+              {!passwordFeedback && success && (
+                <span role="status" className="text-sm text-green-600">
+                  {success}
+                </span>
+              )}
+            </div>
+          </Card>
+          <Card className="divide-y px-5 sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 py-5">
+              <div className="flex items-center gap-3">
+                <Smartphone className="text-muted-foreground" size={18} />
+                <div>
+                  <h3 className="text-sm font-medium">{profileLabels("phone")}</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {form.phone || profileLabels("notLinked")}
+                  </p>
+                </div>
+              </div>
+              <PhoneChangeForm
+                onChanged={async () => {
+                  await refetch();
+                  setPasswordFeedback(false);
+                  setError("");
+                  setSuccess(profileLabels("phoneChangeSuccess"));
+                }}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 py-5">
+              <div className="flex items-center gap-3">
+                <QrCode className="text-muted-foreground" size={18} />
+                <div>
+                  <h3 className="text-sm font-medium">{profileLabels("workWechat")}</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {profileLabels(userInfo.wechat_id ? "linked" : "notLinked")}
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                onClick={userInfo.wechat_id ? handleWechatUnbind : handleWechatBind}
+                disabled={saving}
+              >
+                {profileLabels(userInfo.wechat_id ? "wechatUnbind" : "wechatBind")}
+              </Button>
+            </div>
+          </Card>
+        </>
+      ),
+    },
+    {
+      id: "password",
+      title: profileLabels("changePassword"),
+      icon: KeyRound,
+      content: (
+        <Card>
+          <CardHeader>
+            <CardTitle>{profileLabels("changePassword")}</CardTitle>
+            {passwordFeedback && error && <div className="text-destructive text-sm">{error}</div>}
+            {passwordFeedback && success && <div className="text-green-600 text-sm">{success}</div>}
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="divide-y divide-border/50 [&>div]:py-4 sm:[&>div]:grid sm:[&>div]:grid-cols-[minmax(0,1fr)_minmax(0,58%)] sm:[&>div]:items-center sm:[&>div]:gap-x-5 sm:[&>div>*:not(label)]:col-start-2 sm:[&>div>*:not(label)]:justify-self-end">
+              <div>
+                <label className="block text-sm font-medium mb-1">
+                  {profileLabels("currentPassword")} *
+                </label>
+                <Input
+                  type="password"
+                  value={form.currentPassword}
+                  onChange={(e) => setForm({ ...form, currentPassword: e.target.value })}
+                  placeholder={profileLabels("currentPasswordPlaceholder")}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">
+                  {profileLabels("newPassword")} *
+                </label>
+                <Input
+                  type="password"
+                  value={form.newPassword}
+                  onChange={(e) => setForm({ ...form, newPassword: e.target.value })}
+                  placeholder={profileLabels("newPasswordPlaceholder")}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">
+                  {profileLabels("confirmPassword")} *
+                </label>
+                <Input
+                  type="password"
+                  value={form.confirmPassword}
+                  onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
+                  placeholder={profileLabels("confirmPasswordPlaceholder")}
                 />
               </div>
             </div>
 
-            {error && <div className="text-destructive text-sm">{error}</div>}
-            {success && <div className="text-green-600 text-sm">{success}</div>}
-
-            <div className="flex gap-2">
-              <Button onClick={handleSaveProfile} disabled={saving}>
-                {saving ? t("saving") : t("savePersonalInfo")}
-              </Button>
-              {userInfo.wechat_id ? (
-                <Button
-                  variant="outline"
-                  onClick={handleWechatUnbind}
-                  disabled={saving}
-                  className="flex items-center gap-2"
-                >
-                  <QrCode className="h-4 w-4" />
-                  {t("wechatUnbind")}
-                </Button>
-              ) : (
-                <Button
-                  variant="outline"
-                  onClick={handleWechatBind}
-                  disabled={saving}
-                  className="flex items-center gap-2"
-                >
-                  <QrCode className="h-4 w-4" />
-                  {t("wechatBind")}
-                </Button>
-              )}
-            </div>
+            <Button onClick={handleChangePassword} disabled={saving}>
+              {saving ? profileLabels("changingPassword") : profileLabels("changePassword")}
+            </Button>
           </CardContent>
         </Card>
-      </div>
-
-      {mcpUrl && (
+      ),
+    },
+  ];
+  if (mcpUrl)
+    sections.push({
+      id: "mcp",
+      title: profileLabels("mcpTitle"),
+      icon: Plug,
+      content: (
         <Card>
-          <CardHeader><CardTitle>{t("mcpTitle")}</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle>{profileLabels("mcpTitle")}</CardTitle>
+          </CardHeader>
           <CardContent className="space-y-3">
-            <p className="text-sm text-muted-foreground">{t("mcpDescription")}</p>
+            <p className="text-sm text-muted-foreground">{profileLabels("mcpDescription")}</p>
             <div className="flex flex-wrap items-center gap-2">
               <code className="break-all text-sm">{mcpUrl}</code>
-              <Button type="button" variant="outline" onClick={copyMcpInstruction}>{t("mcpCopy")}</Button>
+              <Button type="button" variant="outline" onClick={copyMcpInstruction}>
+                {profileLabels("mcpCopy")}
+              </Button>
             </div>
             {manualInstruction && (
-              <Input aria-label={t("mcpCopy")} readOnly value={t("mcpInstruction", { url: mcpUrl })}
-                onFocus={event => event.currentTarget.select()} autoFocus />
+              <Input
+                aria-label={profileLabels("mcpCopy")}
+                readOnly
+                value={profileLabels("mcpInstruction", { url: mcpUrl })}
+                onFocus={(event) => event.currentTarget.select()}
+                autoFocus
+              />
             )}
             <McpConnections key={user.id} />
           </CardContent>
         </Card>
-      )}
-
-      {/* 修改密码 */}
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("changePassword")}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-4">
-            <div>
-              <label className="block text-sm font-medium mb-1">{t("currentPassword")} *</label>
-              <Input
-                type="password"
-                value={form.currentPassword}
-                onChange={(e) => setForm({ ...form, currentPassword: e.target.value })}
-                placeholder={t("currentPasswordPlaceholder")}
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">{t("newPassword")} *</label>
-              <Input
-                type="password"
-                value={form.newPassword}
-                onChange={(e) => setForm({ ...form, newPassword: e.target.value })}
-                placeholder={t("newPasswordPlaceholder")}
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">{t("confirmPassword")} *</label>
-              <Input
-                type="password"
-                value={form.confirmPassword}
-                onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
-                placeholder={t("confirmPasswordPlaceholder")}
-              />
-            </div>
-          </div>
-
-          <Button onClick={handleChangePassword} disabled={saving}>
-            {saving ? t("changingPassword") : t("changePassword")}
-          </Button>
-        </CardContent>
-      </Card>
-
+      ),
+    });
+  return (
+    <>
+      <SettingsLayout
+        sections={sections}
+        dirty={
+          form.nickname !== (userInfo.nickname || "") ||
+          form.email !== (userInfo.email || "") ||
+          !!form.currentPassword ||
+          !!form.newPassword ||
+          !!form.confirmPassword
+        }
+        footer={
+          <footer
+            style={{ paddingLeft: "calc(1.5rem + 17px)" }}
+            className="py-2 text-left text-xs text-muted-foreground"
+          >
+            <a href="/about" className="hover:underline focus-visible:underline">
+              v{pkg.version}
+            </a>
+          </footer>
+        }
+      />
       {/* 企业微信二维码弹窗 */}
       {showWechatQR && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-background rounded-lg p-6 max-w-sm w-full mx-4 border">
             <div className="text-center">
-              <h3 className="text-lg font-semibold mb-4">{t("wechatBindTitle")}</h3>
+              <h3 className="text-lg font-semibold mb-4">{profileLabels("wechatBindTitle")}</h3>
               <div className="mb-4 min-h-[200px] flex items-center justify-center">
                 {qrLoading ? (
                   <div className="flex flex-col items-center justify-center">
                     <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mb-4"></div>
-                    <p className="text-sm text-muted-foreground">{t("generatingQR")}</p>
+                    <p className="text-sm text-muted-foreground">{profileLabels("generatingQR")}</p>
                   </div>
                 ) : (
                   <div>
                     <img src={qrCodeUrl} alt="WeChat QR Code" className="mx-auto border rounded" />
-                    <p className="text-sm text-muted-foreground mt-4">{t("wechatScanTip")}</p>
+                    <p className="text-sm text-muted-foreground mt-4">
+                      {profileLabels("wechatScanTip")}
+                    </p>
                   </div>
                 )}
               </div>
@@ -502,9 +565,6 @@ export default function SettingsPage() {
           </div>
         </div>
       )}
-      <footer className="py-2 text-center text-xs text-muted-foreground">
-        <a href="/about" className="hover:underline focus-visible:underline">v{pkg.version}</a>
-      </footer>
-    </div>
+    </>
   );
 }

@@ -24,6 +24,7 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useSystemSettings } from "@/hooks/useSystemSettings";
 import { canAccessKnowledgeGraph, checkSuperAdmin, checkTenantAdmin, isPendingTenant } from "@/lib/clientPermissions";
 import {
+  ArrowLeft,
   Building2,
   GitGraph,
   Home,
@@ -46,7 +47,8 @@ import {
   Workflow,
   Wrench,
 } from "lucide-react";
-import { useMemo } from "react";
+import { SystemMenuPreview } from "./SettingsLayout";
+import { useState, useMemo, useRef, useEffect, type Ref } from "react";
 import { SWRConfig } from "swr";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -57,7 +59,7 @@ import { useFeatures } from "./FeaturesProvider";
 const NEW_CONVERSATION_EVENT = "ragent:new-conversation";
 const NEW_CONVERSATION_KEY = "chat.newConversation";
 
-export default function AppSidebar() {
+export default function AppSidebar({ settingsMenuRef }: { settingsMenuRef?: Ref<HTMLDivElement> }) {
   const router = useRouter();
   const pathname = usePathname();
   const { user, loading, logout } = useCurrentUser();
@@ -66,7 +68,19 @@ export default function AppSidebar() {
   const tc = useTranslations("common");
   const tChat = useTranslations();
   const newConversationLabel = tChat(NEW_CONVERSATION_KEY);
-  const { setOpenMobile } = useSidebar();
+  const { setOpenMobile, setOpen } = useSidebar();
+  const [previewPath, setPreviewPath] = useState<string | null>(null);
+  const preview = !!previewPath && previewPath === pathname && !settingsMenuRef;
+  const showingSettings = !!settingsMenuRef || preview;
+  useEffect(() => { setPreviewPath(null); }, [pathname]);
+  const lastMainPage = useRef<string | null>(null);
+  useEffect(() => {
+    if (!settingsMenuRef) {
+      lastMainPage.current = window.location.pathname + window.location.search + window.location.hash;
+    } else {
+      setOpen(true);
+    }
+  }, [pathname, settingsMenuRef]);
   const workspace = useWorkspace();
   const operationTenantId = workspace.enabled ? workspace.tenant?.id : user?.tenant_id;
   // Keep expanded pages across mobile drawer closes. A fresh visit to Chat
@@ -266,72 +280,97 @@ export default function AppSidebar() {
           </div>
         )}
       </SidebarHeader>
-      <SidebarContent>
-        {menuGroups
-          .filter((group) => group.visible)
-          .map((group) => (
-            <SidebarGroup key={group.label}>
-              <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {group.items
-                    .filter((item) => item.visible !== false)
-                    .map((item) => (
-                      <SidebarMenuItem key={item.path}>
-                        <SidebarMenuButton
-                          onClick={item.deprecated ? undefined : () => {
-                            if (item.path === "/chat") return openNewChat();
-                            setOpenMobile(false);
-                            router.push(item.path);
-                          }}
-                          // disabled 来自 React.ComponentProps<"button">，真会切断点击；
-                          // tooltip 是 SidebarMenuButton 自带的（侧边栏收起时也能显示，
-                          // 原生 title 在 disabled 按钮上各浏览器行为还不一致）
-                          disabled={!!item.deprecated}
-                          tooltip={item.deprecated}
-                          className={
-                            item.deprecated
-                              ? "opacity-50 cursor-not-allowed pointer-events-auto"
-                              : undefined
-                          }
-                          isActive={
-                            !item.deprecated &&
-                            (pathname === item.path ||
-                              (item.path !== "/" && pathname?.startsWith(item.path + "/")))
-                          }
-                        >
-                          <item.icon className="h-4 w-4" />
-                          <span>{item.title}</span>
-                          {item.badge != null && item.badge > 0 && (
-                            <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-xs font-medium text-destructive-foreground">
-                              {item.badge > 99 ? "99+" : item.badge}
-                            </span>
-                          )}
-                        </SidebarMenuButton>
-                        {item.path === "/chat" && !pendingTenant && (
-                          <SidebarMenuAction
-                            type="button"
-                            showOnHover
-                            className="[@media(hover:none)]:opacity-100"
-                            aria-label={newConversationLabel}
-                            title={newConversationLabel}
-                            onClick={(event) => {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              openNewChat();
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <SidebarContent
+          inert={!showingSettings}
+          className="absolute inset-0 p-3 transition-transform duration-300 ease-out motion-reduce:transition-none"
+          style={{ transform: showingSettings ? "translateX(0)" : "translateX(100%)" }}
+        >
+          <SidebarMenuButton onClick={() => {
+            setOpenMobile(false);
+            if (preview) return setPreviewPath(null);
+            router.replace(lastMainPage.current ?? "/");
+          }}>
+            <ArrowLeft />
+            {tc("back")}
+          </SidebarMenuButton>
+          {preview ? <SystemMenuPreview admin={isSuperAdmin} /> : <div ref={settingsMenuRef} />}
+        </SidebarContent>
+        <SidebarContent
+          inert={showingSettings}
+          className="absolute inset-0 transition-transform duration-300 ease-out motion-reduce:transition-none"
+          style={{ transform: showingSettings ? "translateX(-100%)" : "translateX(0)" }}
+        >
+          {menuGroups
+            .filter((group) => group.visible)
+            .map((group) => (
+              <SidebarGroup key={group.label}>
+                <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {group.items
+                      .filter((item) => item.visible !== false)
+                      .map((item) => (
+                        <SidebarMenuItem key={item.path}>
+                          <SidebarMenuButton
+                            onClick={item.deprecated ? undefined : () => {
+                              if (item.path === "/system-settings") {
+                                setPreviewPath(pathname);
+                                return;
+                              }
+                              if (item.path === "/chat") return openNewChat();
+                              setOpenMobile(false);
+                              router.push(item.path);
                             }}
+                            // disabled 来自 React.ComponentProps<"button">，真会切断点击；
+                            // tooltip 是 SidebarMenuButton 自带的（侧边栏收起时也能显示，
+                            // 原生 title 在 disabled 按钮上各浏览器行为还不一致）
+                            disabled={!!item.deprecated}
+                            tooltip={item.deprecated}
+                            className={
+                              item.deprecated
+                                ? "opacity-50 cursor-not-allowed pointer-events-auto"
+                                : undefined
+                            }
+                            isActive={
+                              !item.deprecated &&
+                              (pathname === item.path ||
+                                (item.path !== "/" && pathname?.startsWith(item.path + "/")))
+                            }
                           >
-                            <Plus aria-hidden="true" />
-                          </SidebarMenuAction>
-                        )}
-                        {item.path === "/chat" && <ChatSessionSidebar />}
-                      </SidebarMenuItem>
-                    ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          ))}
-      </SidebarContent>
+                            <item.icon className="h-4 w-4" />
+                            <span>{item.title}</span>
+                            {item.badge != null && item.badge > 0 && (
+                              <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-xs font-medium text-destructive-foreground">
+                                {item.badge > 99 ? "99+" : item.badge}
+                              </span>
+                            )}
+                          </SidebarMenuButton>
+                          {item.path === "/chat" && !pendingTenant && (
+                            <SidebarMenuAction
+                              type="button"
+                              showOnHover
+                              className="[@media(hover:none)]:opacity-100"
+                              aria-label={newConversationLabel}
+                              title={newConversationLabel}
+                              onClick={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                openNewChat();
+                              }}
+                            >
+                              <Plus aria-hidden="true" />
+                            </SidebarMenuAction>
+                          )}
+                          {item.path === "/chat" && <ChatSessionSidebar />}
+                        </SidebarMenuItem>
+                      ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            ))}
+        </SidebarContent>
+      </div>
       <SidebarFooter className="border-t p-4">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-muted">
@@ -350,7 +389,7 @@ export default function AppSidebar() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent>
-              <DropdownMenuItem onClick={() => router.push("/settings")}>
+              <DropdownMenuItem onClick={() => { setOpenMobile(false); router.push("/settings"); }}>
                 <Settings className="mr-2 h-4 w-4" />
                 {t("settings")}
               </DropdownMenuItem>

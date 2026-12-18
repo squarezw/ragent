@@ -104,7 +104,6 @@ export function PhoneChangeForm({ onChanged }: { onChanged: () => Promise<void> 
       <Button
         type="button"
         variant="outline"
-        className="mt-2"
         onClick={() => {
           setError("");
           setOpen(true);
@@ -114,49 +113,51 @@ export function PhoneChangeForm({ onChanged }: { onChanged: () => Promise<void> 
       </Button>
     );
   return (
-    <div className="mt-3 space-y-3 rounded-lg border p-3">
+    <div className="w-full min-w-0 basis-full space-y-4 rounded-xl bg-muted/50 p-4">
       <p className="text-sm text-muted-foreground">{t("phoneChangeDescription")}</p>
-      <div className="space-y-2">
-        <Label htmlFor="new-phone">{t("newPhone")}</Label>
-        <Input
-          id="new-phone"
-          type="tel"
-          autoComplete="tel-national"
-          inputMode="tel"
-          maxLength={11}
-          value={phone}
-          disabled={busy}
-          placeholder={t("phonePlaceholder")}
-          onChange={(event) => {
-            setPhone(event.target.value);
-            setCode("");
-            setInfo(undefined);
-            setError("");
-          }}
-        />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="new-phone-code">{t("phoneCode")}</Label>
-        <div className="flex flex-wrap gap-2">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+        <div className="min-w-0 space-y-2">
+          <Label htmlFor="new-phone">{t("newPhone")}</Label>
           <Input
-            id="new-phone-code"
-            className="min-w-0 flex-1"
-            autoComplete="one-time-code"
-            inputMode="numeric"
-            maxLength={6}
-            value={code}
+            id="new-phone"
+            type="tel"
+            autoComplete="tel-national"
+            inputMode="tel"
+            maxLength={11}
+            value={phone}
             disabled={busy}
-            placeholder={t("phoneCodePlaceholder")}
-            onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
+            placeholder={t("phonePlaceholder")}
+            onChange={(event) => {
+              setPhone(event.target.value);
+              setCode("");
+              setInfo(undefined);
+              setError("");
+            }}
           />
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy || !env || cooldown > 0 || !/^1\d{10}$/.test(phone)}
-            onClick={sendCode}
-          >
-            {cooldown ? t("phoneResendCountdown", { seconds: cooldown }) : t("phoneSendCode")}
-          </Button>
+        </div>
+        <div className="min-w-0 space-y-2">
+          <Label htmlFor="new-phone-code">{t("phoneCode")}</Label>
+          <div className="flex flex-wrap gap-2">
+            <Input
+              id="new-phone-code"
+              className="min-w-0 flex-1"
+              autoComplete="one-time-code"
+              inputMode="numeric"
+              maxLength={6}
+              value={code}
+              disabled={busy}
+              placeholder={t("phoneCodePlaceholder")}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy || !env || cooldown > 0 || !/^1\d{10}$/.test(phone)}
+              onClick={sendCode}
+            >
+              {cooldown ? t("phoneResendCountdown", { seconds: cooldown }) : t("phoneSendCode")}
+            </Button>
+          </div>
         </div>
       </div>
       {!env && (

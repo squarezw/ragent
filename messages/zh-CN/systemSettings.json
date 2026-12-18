@@ -1,4 +1,6 @@
 {
+  "selectSection": "请从左侧菜单选择设置项",
+  "openMenu": "选择设置项",
   "title": "系统设置",
   "clearAllGraphs": "清空所有图谱",
   "clearAllGraphsConfirm": "确定要清空所有知识图谱吗？这将删除所有实体和关系，且无法恢复！",
