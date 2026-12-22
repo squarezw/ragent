@@ -93,9 +93,10 @@ export default function SkillsPage() {
     () => filterSkillsByCreator(skills, canFilterCreators ? creatorId : null),
     [skills, creatorId, canFilterCreators]
   );
-  // 分类来自后端打包的 config/skill_categories.yaml；"全部" 是界面自带的。
+  // 分类来自系统设置；"全部" 是界面自带的。
   const { categories, fallback, labelOf } = useSkillCategories();
-  const [category, setCategory] = useState<string>("all");
+  const [selectedCategory, setCategory] = useState<string>("all");
+  const category = categories.some((item) => item.key === selectedCategory) ? selectedCategory : "all";
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const skill of creatorFiltered) {

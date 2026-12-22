@@ -9,7 +9,7 @@ import type { SkillDiff } from "@/types/review";
 export interface SkillPayload {
   name: string;
   display_name: string;
-  /** Category key from config/skill_categories.yaml. */
+  /** Global Skill category key managed in System Settings. */
   category?: string;
   description: string;
   content: string;
