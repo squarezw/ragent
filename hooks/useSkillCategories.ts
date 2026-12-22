@@ -7,16 +7,16 @@ export interface SkillCategory {
   label: Record<string, string>;
 }
 
-interface Catalog {
+export interface SkillCatalog {
   categories: SkillCategory[];
   fallback: string;
 }
 
-/** Categories come from the backend's packaged config/skill_categories.yaml. */
+export const skillCategoriesUrl = "/api/v1/skills/categories";
 export function useSkillCategories() {
   const locale = useLocale();
-  const { data, isLoading } = useSWR<Catalog>(
-    "/api/v1/skills/categories",
+  const { data, isLoading, error, mutate } = useSWR<SkillCatalog>(
+    skillCategoriesUrl,
     async (url: string) => (await axios.get(url)).data,
     { revalidateOnFocus: false }
   );
@@ -30,5 +30,7 @@ export function useSkillCategories() {
     fallback: data?.fallback ?? "",
     labelOf,
     loading: isLoading,
+    error,
+    mutate,
   };
 }

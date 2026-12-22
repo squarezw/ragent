@@ -1,5 +1,7 @@
 "use client";
 
+import { hasSystemSuperAdminRole } from "@/lib/clientPermissions";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -8,6 +10,7 @@ import { useSidebar } from "@/components/ui/sidebar";
 import { createContext, useContext, Suspense, type ReactNode } from "react";
 import {
   Bot,
+  Tags,
   Github,
   TriangleAlert,
   Coins,
@@ -97,6 +100,11 @@ export function useSystemMenu() {
     smtp: { id: "smtp", title: systemLabels("smtpSettings"), icon: Mail },
     models: { id: "models", title: personal("tenantModelsTitle"), icon: Bot },
     github: { id: "github", title: systemLabels("githubOAuthTitle"), icon: Github },
+    skillCategories: {
+      id: "skill-categories",
+      title: systemLabels("skillCategoriesTitle"),
+      icon: Tags,
+    },
     billing: { id: "billing", title: systemLabels("billingRatesTitle"), icon: Coins },
     danger: { id: "danger", title: systemLabels("dangerousOperations"), icon: TriangleAlert },
   };
@@ -104,9 +112,13 @@ export function useSystemMenu() {
 
 export function SystemMenuPreview({ admin }: { admin: boolean }) {
   const menu = useSystemMenu();
-  return (
-    <SettingsMenu system sections={admin ? Object.values(menu) : [menu.models, menu.github]} />
-  );
+  const { user } = useCurrentUser();
+  const sections = admin
+    ? Object.values(menu).filter(
+        (item) => item !== menu.skillCategories || hasSystemSuperAdminRole(user)
+      )
+    : [menu.models, menu.github];
+  return <SettingsMenu system sections={sections} />;
 }
 
 function SettingsMenu({

@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Mail, Building2, Upload, Eye, Palette, Check } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { checkSuperAdmin } from "@/lib/clientPermissions";
+import { checkSuperAdmin, hasSystemSuperAdminRole } from "@/lib/clientPermissions";
 import axios from "@/lib/axios";
 import { uploadFile } from "@/lib/ossUpload";
 import { useSWRConfig } from "swr";
@@ -32,6 +32,7 @@ import {
   PRESET_PRIMARY_COLORS,
   generateRecommendedSecondaryColors,
 } from "@/lib/theme";
+import { SkillCategoriesSection } from "./components/SkillCategoriesSection";
 import { BillingRatesSection } from "./components/BillingRatesSection";
 import { CollapsibleCard } from "./components/CollapsibleCard";
 import GithubOAuthSection from "./components/GithubOAuthSection";
@@ -1101,6 +1102,9 @@ export default function SystemSettingsPage() {
         ),
       }
     );
+    if (hasSystemSuperAdminRole(user)) {
+      sections.push({ ...menu.skillCategories, content: <SkillCategoriesSection /> });
+    }
     sections.push(
       {
         ...menu.billing,
