@@ -14,7 +14,7 @@
 #
 # ## 顺序是有讲究的
 #
-#   1. schema.sql  建 44 张表
+#   1. schema.sql  创建基础表结构
 #   2. seed.sql    灌数据（它是 data-only，一个 CREATE TABLE 都没有 ——
 #                  单独导会得到一千多条 "relation does not exist"）
 #   3. 同步内置技能（builtin-skill-creator 的真源在仓库里，不在 seed 里）

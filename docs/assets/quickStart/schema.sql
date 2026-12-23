@@ -1109,59 +1109,6 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
--- Name: _archive_cad_workflow_rows; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public._archive_cad_workflow_rows (
-    tool_id integer,
-    name character varying(100),
-    tool_type character varying(50),
-    display_name character varying(200),
-    description text,
-    category character varying(50),
-    default_config json,
-    is_enabled boolean,
-    is_system boolean,
-    app_id integer,
-    custom_config json,
-    priority integer,
-    archived_at timestamp with time zone
-);
-
-
---
--- Name: TABLE _archive_cad_workflow_rows; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public._archive_cad_workflow_rows IS '迁移 045 删除 cad.* workflow 行前的备份。这些行只承载 per-kind 的 is_enabled，现由 mcp-mz-cad 的依赖门覆盖（WorkflowSpec.requires_tool）。';
-
-
---
--- Name: _archive_native_tool_rows; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public._archive_native_tool_rows (
-    tool_id integer,
-    name character varying(100),
-    tool_type character varying(50),
-    description text,
-    default_config json,
-    is_enabled boolean,
-    app_id integer,
-    custom_config json,
-    priority integer,
-    archived_at timestamp with time zone
-);
-
-
---
--- Name: TABLE _archive_native_tool_rows; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public._archive_native_tool_rows IS '迁移 042 删除 native tools/app_tools 行前的备份。原生工具改为代码名册 + 代码授权判据（app/tools/native_registry.py），这些行已不被消费；保留仅为可回溯。';
-
-
---
 -- Name: app_datasets; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1949,40 +1896,6 @@ CREATE SEQUENCE public.knowledge_category_id_seq
 --
 
 ALTER SEQUENCE public.knowledge_category_id_seq OWNED BY public.knowledge_category.id;
-
-
---
--- Name: knowledge_file_contents; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.knowledge_file_contents (
-    id integer NOT NULL,
-    file_id integer NOT NULL,
-    content_data jsonb,
-    content_hash character varying(64),
-    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
-    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP
-);
-
-
---
--- Name: knowledge_file_contents_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.knowledge_file_contents_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: knowledge_file_contents_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.knowledge_file_contents_id_seq OWNED BY public.knowledge_file_contents.id;
 
 
 --
@@ -3232,38 +3145,6 @@ ALTER SEQUENCE public.tools_id_seq OWNED BY public.tools.id;
 
 
 --
--- Name: user_preferences; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.user_preferences (
-    id integer NOT NULL,
-    user_id integer NOT NULL,
-    llm_model character varying(255),
-    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
-);
-
-
---
--- Name: user_preferences_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.user_preferences_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: user_preferences_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.user_preferences_id_seq OWNED BY public.user_preferences.id;
-
-
---
 -- Name: user_roles; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3410,13 +3291,6 @@ ALTER TABLE ONLY public.dept ALTER COLUMN id SET DEFAULT nextval('public.dept_id
 --
 
 ALTER TABLE ONLY public.knowledge_category ALTER COLUMN id SET DEFAULT nextval('public.knowledge_category_id_seq'::regclass);
-
-
---
--- Name: knowledge_file_contents id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.knowledge_file_contents ALTER COLUMN id SET DEFAULT nextval('public.knowledge_file_contents_id_seq'::regclass);
 
 
 --
@@ -3567,13 +3441,6 @@ ALTER TABLE ONLY public.tools ALTER COLUMN id SET DEFAULT nextval('public.tools_
 
 
 --
--- Name: user_preferences id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.user_preferences ALTER COLUMN id SET DEFAULT nextval('public.user_preferences_id_seq'::regclass);
-
-
---
 -- Name: user_roles id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -3673,22 +3540,6 @@ ALTER TABLE ONLY public.app_skills
 
 ALTER TABLE ONLY public.knowledge_category
     ADD CONSTRAINT knowledge_category_pkey PRIMARY KEY (id);
-
-
---
--- Name: knowledge_file_contents knowledge_file_contents_file_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.knowledge_file_contents
-    ADD CONSTRAINT knowledge_file_contents_file_id_key UNIQUE (file_id);
-
-
---
--- Name: knowledge_file_contents knowledge_file_contents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.knowledge_file_contents
-    ADD CONSTRAINT knowledge_file_contents_pkey PRIMARY KEY (id);
 
 
 --
@@ -3972,14 +3823,6 @@ ALTER TABLE ONLY public.billing_rates
 
 
 --
--- Name: user_preferences user_preferences_user_id_unique; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.user_preferences
-    ADD CONSTRAINT user_preferences_user_id_unique UNIQUE (user_id);
-
-
---
 -- Name: user_roles user_roles_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4235,27 +4078,6 @@ COMMENT ON INDEX public.idx_embedding_openai IS 'OpenAI text-embedding-3-large�
 --
 
 CREATE INDEX idx_embedding_qwen ON public.knowledge_segments USING hnsw (((embedding_vector)::public.vector(1536)) public.vector_l2_ops) WHERE ((embedding_model)::text = 'qwen'::text);
-
-
---
--- Name: idx_knowledge_file_contents_file_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_knowledge_file_contents_file_id ON public.knowledge_file_contents USING btree (file_id);
-
-
---
--- Name: idx_knowledge_file_contents_gin; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_knowledge_file_contents_gin ON public.knowledge_file_contents USING gin (content_data);
-
-
---
--- Name: idx_knowledge_file_contents_hash; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_knowledge_file_contents_hash ON public.knowledge_file_contents USING btree (content_hash);
 
 
 --
@@ -4971,14 +4793,6 @@ ALTER TABLE ONLY public.knowledge_category
 
 ALTER TABLE ONLY public.task_datasets
     ADD CONSTRAINT fk_task_datasets_task_id FOREIGN KEY (task_id) REFERENCES public.tasks(id) ON DELETE CASCADE;
-
-
---
--- Name: knowledge_file_contents knowledge_file_contents_file_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.knowledge_file_contents
-    ADD CONSTRAINT knowledge_file_contents_file_id_fkey FOREIGN KEY (file_id) REFERENCES public.knowledge_files(id) ON DELETE CASCADE;
 
 
 --

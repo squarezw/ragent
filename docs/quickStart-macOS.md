@@ -186,7 +186,7 @@ docker compose up -d postgres redis neo4j
 
 ✅ 验证：`docker ps` 三个容器 Up，redis/neo4j 显示 healthy
 
-### 10. 建库（48 张表 + 种子数据）
+### 10. 建库（基础表结构 + 种子数据）
 
 ```bash
 cd ~/workspace/ragent-stack
