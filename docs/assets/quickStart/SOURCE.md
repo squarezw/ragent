@@ -16,7 +16,23 @@
 `backend-docker/docker-compose.windows.yml` 是**例外**：真源没有这个文件，
 它只为这份文档而写。
 
-## 上次同步
+## SQL 同步
+
+`schema.sql` 和 `seed.sql` 以 2026-12-24 的后端 `dev` 提交 `224a6f2` 为基准。2026-12-25 两仓同步移除了 `seed.sql` 中的 Skill 分类，改由后端启动时补齐。其余文件沿用下方记录。
+
+在本仓根目录执行以下命令。后端仓库默认位于同级目录，可通过 `RAGENT_SERVICE_DIR` 指定。
+
+```bash
+git -C "${RAGENT_SERVICE_DIR:-../ragent-service}" fetch origin dev:refs/remotes/origin/dev
+bash scripts/sync-quickstart-sql.sh --check
+# 有差异时，核对上游变更适合公开后再同步
+bash scripts/sync-quickstart-sql.sh --write
+git diff -- docs/assets/quickStart/schema.sql docs/assets/quickStart/seed.sql
+```
+
+检查仅使用本地已抓取的 `origin/dev`，任一文件不同即返回非零。写入后更新上方 SQL 版本记录。
+
+## 其他文件上次同步
 
 **`ragent-service` dev @ `6f9e363`（2026-09-03）**
 
@@ -24,17 +40,13 @@
 到 09-04 时 `general.Dockerfile` 的 Node 版本和 `docs.Dockerfile` 的 PDF 工具链
 都已经变过，而副本毫无察觉。**照着旧副本搭出来的环境跟实际的不一样，且看不出来。**
 
-2026-12-23 单独清理了 `schema.sql` 中的四张退役表及其依赖，未全量同步后端。刷新时请确认上游已包含清理变更。
-
-## 怎么刷新
+## 怎么刷新其他文件
 
 在两个仓都 clone 好的机器上：
 
 ```bash
 S=/path/to/ragent-service
 Q=docs/assets/quickStart
-(cd "$S" && git show dev:docker/db/schema.sql)  > "$Q/schema.sql"
-(cd "$S" && git show dev:docker/db/seed.sql)    > "$Q/seed.sql"
 (cd "$S" && git show dev:env.example)           > "$Q/env.example"
 for f in docker-compose.yml docker-compose.dev.yml docker-compose.prod.yml docker-compose.gpu.yml; do
   (cd "$S" && git show "dev:docker/$f") > "$Q/backend-docker/$f"
