@@ -46,16 +46,27 @@ VALUES (1, 1, NULL, 'Dev Dept', 'DEV', 1, 'DEV', 0, 'active', NOW(), NOW());
 INSERT INTO public.sandbox_images (id, name, tag, digest, description, is_enabled, created_by, created_at, updated_at) VALUES (8, 'ragent-skill-basic', 'latest', NULL, 'python:3.11-slim + curl + ca-certificates + xz-utils。所有 skill 的公共底座：只放"每个 skill 都可能用到"的东西。装了 curl 不等于能出网——出网仍需 exec 配置的 needs_network。', true, NULL, NOW(), NOW());
 INSERT INTO public.sandbox_images (id, name, tag, digest, description, is_enabled, created_by, created_at, updated_at) VALUES (9, 'ragent-skill-docs', 'latest', NULL, '文档处理环境：通用档 + openpyxl / python-docx / pypdf / Pillow / openai / requests / pydantic。处理 Excel、Word、PDF、图像或调 LLM 时选它。', true, NULL, NOW(), NOW());
 INSERT INTO public.sandbox_images (id, name, tag, digest, description, is_enabled, created_by, created_at, updated_at) VALUES (10, 'ragent-skill-general', 'latest', NULL, 'basic + Node 22 运行时（node/npm/npx）。⚠️ 提供的是运行时，不是"任意 npm 包随取随用"：沙箱默认 --network none 且 /tmp 挂 noexec，`npx <包名>` 会卡在 registry 超时而非快速失败。要跑固定的 npm 工具请在镜像构建时 npm install -g。', true, NULL, NOW(), NOW());
+INSERT INTO public.sandbox_images (id, name, tag, digest, description, is_enabled, created_by, created_at, updated_at) VALUES (11, 'ragent-skill-graph', 'latest', NULL, '图纸档（瘦身）：basic + PDF 必要集（pymupdf/pdfplumber/pypdf/Pillow + CJK 字体）+ ezdxf + shapely + LibreDWG。不继承整份 docs；不做 PDF→DXF；高保真 DWG 另议 ODA。', true, NULL, NOW(), NOW());
+INSERT INTO public.sandbox_images (id, name, tag, digest, description, is_enabled, created_by, created_at, updated_at) VALUES (12, 'ragent-skill-pdf2cad', 'latest', NULL, 'PDF→CAD 专用档：继承 graph 的 PDF/CAD、ezdxf、shapely 与 LibreDWG，并增加 scipy / OpenCV / orjson / jsonschema / fonttools 与朱雀仿宋字体。不继承 docs，不含 OCR。', true, NULL, NOW(), NOW());
+
+-- llm_models：应用可选的 OpenAI-compatible 模型目录（apps.ai_model 存 code）
+INSERT INTO public.llm_models (code, display_name, api_model, base_url, provider, enabled, sort_order, created_at, updated_at)
+VALUES
+  ('deepseek-flash', 'DeepSeek Flash', 'deepseek-v4-flash', NULL, 'openai_compatible', true, 10, NOW(), NOW()),
+  ('deepseek-v4-pro', 'DeepSeek V4 Pro', 'deepseek-v4-pro', NULL, 'openai_compatible', true, 20, NOW(), NOW()),
+  ('qwen', 'Qwen 3.8 Max', '', NULL, 'qwen', true, 30, NOW(), NOW()),
+    ('gpt-6.1-sol', 'GPT 6.1 Sol', '', NULL, 'openai_responses', true, 40, NOW(), NOW())
+ON CONFLICT (code) DO NOTHING;
 
 -- tools：两行基线 MCP 工具（原先由迁移 044 / 046 预置，迁移删除后移到这里）
 --
 -- ⚠️ **密钥与主机地址一律占位。** 活库里这两行带着真的 Tavily key、
 --    某台机器的家目录路径和一个局域网 IP —— 照抄进来就是把它们提交进版本库。
---    test_native_tool_roster.py 与 test_workflow_dependency_gate.py 会检查这一点。
-INSERT INTO public.tools (name, display_name, description, tool_type, category, default_config, is_enabled, is_system, version, author, created_at, updated_at)
+--    test_native_tool_roster.py 与 test_long_task_retirement.py 会检查这一点。
+INSERT INTO public.tools (name, display_name, description, tool_type, category, default_config, is_enabled, is_system, version, created_at, updated_at)
 VALUES ('mcp-search-tavily', 'Tavily 搜索', '联网搜索（Tavily）', 'mcp', 'search',
         '{"transport": "stdio", "command": "npx", "args": ["-y", "tavily-mcp"], "env": {"TAVILY_API_KEY": "${TAVILY_API_KEY}"}}'::jsonb,
-        true, false, '1.0.0', NULL, NOW(), NOW());
+        true, false, '1.0.0', NOW(), NOW());
 
 
 -- 唯一账号：超级管理员。另外 15 个真实用户一个都不导。

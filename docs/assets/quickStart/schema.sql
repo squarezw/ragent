@@ -343,28 +343,41 @@ BEGIN
         RETURN FALSE;
     END IF;
 
-    -- 4. private = 只有 owner 与超管（两者都已在上面 return TRUE 过）。
-    --
-    --    必须在下面的「部门管理员全见」与「默认应用全员可见」**之前**：那两条不看
-    --    visibility，任一个都会把 private 应用漏给别人。原先 private 只是"掉到最后
-    --    没被任何分支接住"，于是先被这两条截走了——一个部门管理员能看到别人的 private。
-    --
-    --    private + is_default 是自相矛盾的配置（前者说只给我，后者说给所有人）：
-    --    这里让 private 赢。is_default 只有超管能设，配错了改回来就是；而把私有应用
-    --    漏出去是不可撤回的。
+    -- Private apps remain owner/super-admin only. Default eligibility constraints
+    -- reject private/dept apps; this branch also protects legacy rows before migration.
     IF v_app_visibility = 'private' THEN
         RETURN FALSE;
     END IF;
 
-    -- ── 以下 published 分支 = 迁移前 legacy 语义原样保留（存量行为零变化）──
+    -- 4.5 已发布应用：同租户的租户管理员全见。
+    --
+    --     与规则 3 的「非 published 半边」对称——那边审核人要看待审队列，这边是
+    --     应用过审后，作为本租户的管理员仍然要能看全租户（否则一旦挂了部门，
+    --     会退化成「只看得到自己那个部门」，见规则 8 的 tenant 分支）。
+    --
+    --     owner_tenant_id IS NULL（无主租户）不在此列：只有超管能碰，与
+    --     is_reviewer 的约定一致（review_utils.py）。
+    IF '租户管理员' = ANY(v_user_roles)
+       AND v_user_tenant_id IS NOT NULL
+       AND v_user_tenant_id = v_owner_tenant_id THEN
+        RETURN TRUE;
+    END IF;
+
+    -- ── published 默认按租户隔离；其他 legacy 规则保留 ──
+
+    -- A default is tenant-wide only within its owning tenant; public sharing is explicit.
+    IF v_app_is_default AND v_app_visibility <> 'public' THEN
+        RETURN v_user_tenant_id IS NOT NULL AND v_user_tenant_id = v_owner_tenant_id;
+    END IF;
 
     -- 5. 部门管理员可以访问所有已发布应用（legacy 规则 1 的非超管半边）
     IF '部门管理员' = ANY(v_user_roles) THEN
         RETURN TRUE;
     END IF;
 
-    -- 6. 默认应用所有人可见
-    IF v_app_is_default THEN
+    -- 6. 默认应用仅所属租户可见
+    IF v_app_is_default AND v_user_tenant_id IS NOT NULL
+       AND v_user_tenant_id = v_owner_tenant_id THEN
         RETURN TRUE;
     END IF;
 
@@ -374,18 +387,9 @@ BEGIN
     ELSIF v_app_visibility = 'dept' THEN
         RETURN v_user_dept_id IS NOT NULL AND v_user_dept_id = v_owner_dept_id;
     ELSIF v_app_visibility = 'tenant' THEN
-        -- legacy 混合语义（存量回填值即 tenant）：
-        --   同 owner 部门可见；无部门用户按 owner 租户匹配可见。
-        -- 有部门用户跨部门（即使同租户）不可见——与迁移前一致，勿"修正"成纯租户匹配。
-        IF v_user_dept_id IS NOT NULL AND v_owner_dept_id IS NOT NULL
-           AND v_user_dept_id = v_owner_dept_id THEN
-            RETURN TRUE;
-        END IF;
-        IF v_user_dept_id IS NULL AND v_user_tenant_id IS NOT NULL
-           AND v_user_tenant_id = v_owner_tenant_id THEN
-            RETURN TRUE;
-        END IF;
-        RETURN FALSE;
+        RETURN v_user_tenant_id IS NOT NULL
+           AND v_owner_tenant_id IS NOT NULL
+           AND v_user_tenant_id = v_owner_tenant_id;
     END IF;
 
     -- private 且非 owner（及未知值）默认拒绝
@@ -398,16 +402,17 @@ $$;
 -- Name: FUNCTION can_access_app(p_user_id integer, p_app_id integer); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.can_access_app(p_user_id integer, p_app_id integer) IS '检查用户是否可以访问指定应用（v3）。
+COMMENT ON FUNCTION public.can_access_app(p_user_id integer, p_app_id integer) IS '检查用户是否可以访问指定应用（v6：租户可见与部门无关）。
 规则：
 1. 超级管理员全见（含草稿）
 2. owner 全见（含草稿）
 3. 非 published 应用：仅同租户的租户管理员（审核人）可见可用，其余拒绝
-4. private：仅 owner 与超管（在部门管理员/默认应用两条之前判定，v3 新增）
-5. published：部门管理员全见（legacy 保留）
-6. published：默认应用全员可见
-7. published：按 visibility——public 全见 / dept 同 owner 部门 /
-   tenant=legacy 混合语义（同 owner 部门 OR 无部门用户同 owner 租户）';
+4. private：仅 owner 与超管（在部门管理员/默认应用/租户管理员三条之前判定，v3 新增）
+5. published：同租户的租户管理员全见（v4 新增，与规则 3 对称；owner_tenant_id 为 NULL 除外）
+6. published：部门管理员 legacy 放行；非公开默认仅所属租户
+7. published：默认应用仅所属租户全员可见；显式 public 保留跨租户共享
+8. published：按 visibility——public 全见 / dept 同 owner 部门 /
+   tenant=同非空 owner 租户（与部门无关）';
 
 
 --
@@ -649,18 +654,6 @@ BEGIN
 END;
 $$;
 
-
---
--- Name: FUNCTION can_edit_dataset(p_user_id integer, p_dataset_id uuid); Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON FUNCTION public.can_edit_dataset(p_user_id integer, p_dataset_id uuid) IS '检查用户是否有权限编辑（添加和修改）指定数据集';
-
-
---
--- Name: can_upload_dataset(integer, uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
 CREATE FUNCTION public.can_upload_dataset(p_user_id integer, p_dataset_id uuid) RETURNS boolean
     LANGUAGE sql STABLE
     AS $$
@@ -682,6 +675,14 @@ CREATE FUNCTION public.can_upload_dataset(p_user_id integer, p_dataset_id uuid) 
                 )
         );
 $$;
+
+
+
+--
+-- Name: FUNCTION can_edit_dataset(p_user_id integer, p_dataset_id uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.can_edit_dataset(p_user_id integer, p_dataset_id uuid) IS '检查用户是否有权限编辑（添加和修改）指定数据集';
 
 
 --
@@ -1243,6 +1244,13 @@ CREATE TABLE public.apps (
 
 
 --
+-- Name: COLUMN apps.app_type; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.apps.app_type IS '展示方式：Chat 或 Custom。列名为兼容既有查询保留。';
+
+
+--
 -- Name: COLUMN apps.agent_md; Type: COMMENT; Schema: public; Owner: -
 --
 
@@ -1260,7 +1268,7 @@ COMMENT ON COLUMN public.apps.status IS '审核状态：draft/pending_review/rej
 -- Name: COLUMN apps.visibility; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.apps.visibility IS 'published 后的可见范围：private/dept/tenant/public（tenant=legacy 混合语义，见 can_access_app）';
+COMMENT ON COLUMN public.apps.visibility IS 'published 后的可见范围：private/dept/tenant/public（tenant=同租户，与部门无关）';
 
 
 --
@@ -1419,6 +1427,9 @@ CREATE TABLE public.chat_session (
 --
 
 CREATE TABLE public.chat_session_detail (
+    skill_artifacts jsonb,
+    interaction_mode text NOT NULL DEFAULT 'text' CHECK (interaction_mode IN ('text', 'voice')),
+    voice_heard_chars integer CHECK (voice_heard_chars >= 0),
     id integer NOT NULL,
     session_id integer,
     question text,
@@ -1440,7 +1451,9 @@ CREATE TABLE public.chat_session_detail (
     usage_partial boolean,
     cache_read_tokens integer,
     cache_write_tokens integer,
-    tenant_id integer
+    tenant_id integer,
+    attachments jsonb DEFAULT '[]'::jsonb,
+    billing_custom_model_code character varying(100)
 );
 
 
@@ -1470,7 +1483,7 @@ COMMENT ON COLUMN public.chat_session_detail.total_tokens IS '通常等于 promp
 --
 
 COMMENT ON COLUMN public.chat_session_detail.llm_calls IS '本轮调了几次模型。一轮对话不等于一次调用：agent 每个工具轮次都重发一次完整上下文
-     （max_tool_rounds 默认 20），input token 因此逐轮累积。没有这个数，事后看到一个
+     （max_tool_rounds 默认 40），input token 因此逐轮累积。没有这个数，事后看到一个
      异常大的 input 无法区分「上下文长」还是「工具轮次多」，而这两者的处置完全不同。';
 
 
@@ -1514,6 +1527,14 @@ COMMENT ON COLUMN public.chat_session_detail.cache_write_tokens IS '写入缓存
 COMMENT ON COLUMN public.chat_session_detail.tenant_id IS '该轮次归属的租户，落库时从 session → user → tenant 推导后冗余。
      NULL = 该用户没有租户归属。用户换租户后历史行保持原值 ——
      那些消耗确实发生在旧租户账上，不随迁移改变。';
+
+
+--
+-- Name: COLUMN chat_session_detail.attachments; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.chat_session_detail.attachments IS '本轮用户上传的附件元信息（object_key / filename / content_type / size）。
+     不含抽取文本。空数组 = 没传附件（企微等入口），不是漏记。迁移 066。';
 
 
 --
@@ -2393,7 +2414,10 @@ CREATE TABLE public.skill_exec_configs (
     id integer NOT NULL,
     skill_id integer NOT NULL,
     stage character varying(10) NOT NULL,
-    image_id integer NOT NULL,
+    backend character varying(10) DEFAULT 'local' NOT NULL,
+    image_id integer,
+    remote_environment_id character varying(100),
+    remote_environment_revision character varying(64),
     timeout_sec integer DEFAULT 120 NOT NULL,
     writable_subdirs jsonb DEFAULT '[]'::jsonb NOT NULL,
     warm_pool boolean DEFAULT false NOT NULL,
@@ -2401,6 +2425,7 @@ CREATE TABLE public.skill_exec_configs (
     updated_at timestamp without time zone DEFAULT now(),
     needs_network boolean DEFAULT false NOT NULL,
     artifact_exclude jsonb,
+    CONSTRAINT skill_exec_configs_backend_check CHECK ((backend='local' AND image_id IS NOT NULL AND remote_environment_id IS NULL AND remote_environment_revision IS NULL) OR (backend='remote' AND image_id IS NULL AND remote_environment_id IS NOT NULL AND remote_environment_revision IS NOT NULL)),
     CONSTRAINT skill_exec_configs_stage_check CHECK (((stage)::text = ANY ((ARRAY['draft'::character varying, 'published'::character varying])::text[]))),
     CONSTRAINT skill_exec_configs_timeout_sec_check CHECK (((timeout_sec >= 1) AND (timeout_sec <= 3600)))
 );
@@ -2596,6 +2621,7 @@ CREATE TABLE public.skills (
     reviewed_by integer,
     reviewed_at timestamp without time zone,
     is_managed boolean DEFAULT false NOT NULL,
+    category character varying(32),
     CONSTRAINT skills_status_check CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'pending_review'::character varying, 'rejected'::character varying, 'published'::character varying])::text[]))),
     CONSTRAINT skills_visibility_check CHECK (((visibility)::text = ANY ((ARRAY['private'::character varying, 'dept'::character varying, 'tenant'::character varying, 'public'::character varying])::text[])))
 );
@@ -2626,7 +2652,7 @@ COMMENT ON COLUMN public.skills.published_content IS '已发布正文；运行�
 -- Name: COLUMN skills.requires; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.skills.requires IS '可见性门控 {"tools":[...],"workflows":[...]}：应用缺依赖时该 skill 不注入；不授予任何权限';
+COMMENT ON COLUMN public.skills.requires IS '可见性门控 {"tools":[...]}：应用缺依赖时该 skill 不注入；不授予任何权限';
 
 
 --
@@ -2715,6 +2741,8 @@ ALTER SEQUENCE public.system_logs_id_seq OWNED BY public.system_logs.id;
 --
 
 CREATE TABLE public.system_settings (
+    tts_model_mode text NOT NULL DEFAULT 'local' CHECK (tts_model_mode IN ('local', 'remote')),
+    stt_model_mode text NOT NULL DEFAULT 'local' CHECK (stt_model_mode IN ('local', 'remote')),
     id integer NOT NULL,
     llm_model text,
     updated_at timestamp without time zone DEFAULT now() NOT NULL,
@@ -2728,6 +2756,8 @@ CREATE TABLE public.system_settings (
     theme_mode character varying(20) DEFAULT 'light'::character varying,
     theme_secondary_color character varying(20)
 );
+
+COMMENT ON COLUMN public.system_settings.llm_model IS '已废弃：全局模型开关已移除，改由 llm_models + apps.ai_model';
 
 
 --
@@ -3075,10 +3105,10 @@ CREATE TABLE public.tools (
     is_enabled boolean NOT NULL,
     is_system boolean NOT NULL,
     version character varying(50),
-    author character varying(100),
     documentation_url text,
     created_at timestamp without time zone,
-    updated_at timestamp without time zone
+    updated_at timestamp without time zone,
+    created_by integer
 );
 
 
@@ -3185,14 +3215,15 @@ CREATE TABLE public.users (
     username character varying(64) NOT NULL,
     nickname character varying(64),
     password character varying(128) NOT NULL,
-    email character varying(128) NOT NULL,
+    email character varying(128),
     tenant_id integer,
     dept_id integer,
     status character varying(20) DEFAULT 'active'::character varying,
     created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
     wechat_id character varying(255) DEFAULT ''::character varying,
-    api_key character varying(255)
+    api_key character varying(255),
+    phone text
 );
 
 
@@ -3845,6 +3876,9 @@ ALTER TABLE ONLY public.users
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_email_unique UNIQUE (email);
 
+ALTER TABLE ONLY public.users
+    ADD CONSTRAINT users_phone_unique UNIQUE (phone);
+
 
 --
 -- Name: users users_id_unique; Type: CONSTRAINT; Schema: public; Owner: -
@@ -3936,6 +3970,8 @@ CREATE INDEX idx_credit_tx_user_time ON public.credit_transactions USING btree (
 --
 -- Name: idx_csd_session_tokens; Type: INDEX; Schema: public; Owner: -
 --
+
+CREATE INDEX idx_detail_skill_artifacts ON public.chat_session_detail (session_id, id DESC) WHERE skill_artifacts IS NOT NULL;
 
 CREATE INDEX idx_csd_session_tokens ON public.chat_session_detail USING btree (session_id) WHERE (total_tokens IS NOT NULL);
 
@@ -4207,6 +4243,13 @@ COMMENT ON INDEX public.idx_segment_text_gin IS 'segment_text 字段的 GIN 索�
 
 
 --
+-- Name: idx_knowledge_segments_file_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_knowledge_segments_file_id ON public.knowledge_segments USING btree (file_id);
+
+
+--
 -- Name: idx_skill_assets_skill; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4423,6 +4466,13 @@ CREATE INDEX idx_tools_category ON public.tools USING btree (category);
 --
 
 CREATE INDEX idx_tools_is_enabled ON public.tools USING btree (is_enabled);
+
+
+--
+-- Name: idx_tools_created_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_tools_created_by ON public.tools USING btree (created_by);
 
 
 --
@@ -4940,6 +4990,14 @@ ALTER TABLE ONLY public.skills
 
 
 --
+-- Name: tools tools_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tools
+    ADD CONSTRAINT tools_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id);
+
+
+--
 -- Name: tool_executions tool_executions_app_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5012,7 +5070,280 @@ ALTER TABLE ONLY public.users
 
 
 --
+-- Name: llm_models; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.llm_models (
+    id integer NOT NULL,
+    code character varying(100) NOT NULL,
+    display_name character varying(255) NOT NULL,
+    api_model character varying(255) NOT NULL,
+    base_url text,
+    owner_tenant_id integer,
+    auth_mode character varying(20) DEFAULT 'bearer' NOT NULL,
+    api_key_enc text,
+    supports_tools boolean DEFAULT true NOT NULL,
+    supports_images boolean DEFAULT false NOT NULL,
+    deleted_at timestamp with time zone,
+    provider character varying(50) DEFAULT 'openai_compatible'::character varying NOT NULL,
+    enabled boolean DEFAULT true NOT NULL,
+    sort_order integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: llm_models_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.llm_models_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: llm_models_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.llm_models_id_seq OWNED BY public.llm_models.id;
+
+
+--
+-- Name: llm_models id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.llm_models ALTER COLUMN id SET DEFAULT nextval('public.llm_models_id_seq'::regclass);
+
+
+--
+-- Name: llm_models llm_models_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.llm_models
+    ADD CONSTRAINT llm_models_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: llm_models llm_models_code_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.llm_models
+    ADD CONSTRAINT llm_models_code_key UNIQUE (code);
+
+
+--
+-- GitHub 来源同步（user_github_oauth_apps / user_github_connections / skill_git_sources）
+--
+
+CREATE TABLE public.user_github_oauth_apps (
+    user_id integer NOT NULL,
+    client_id character varying(100) NOT NULL,
+    client_secret_enc text NOT NULL,
+    redirect_uri character varying(300),
+    updated_at timestamp without time zone DEFAULT now(),
+    CONSTRAINT user_github_oauth_apps_pkey PRIMARY KEY (user_id),
+    CONSTRAINT user_github_oauth_apps_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE
+);
+
+COMMENT ON TABLE public.user_github_oauth_apps IS '用户自己的 GitHub OAuth 应用凭据。每人一行，只用于这个用户的连接和同步。';
+
+CREATE TABLE public.user_github_connections (
+    user_id integer NOT NULL,
+    github_user_id bigint NOT NULL,
+    github_login character varying(100) NOT NULL,
+    access_token_enc text NOT NULL,
+    refresh_token_enc text,
+    token_expires_at timestamp without time zone,
+    scopes character varying(200),
+    connected_at timestamp without time zone DEFAULT now(),
+    updated_at timestamp without time zone DEFAULT now(),
+    CONSTRAINT user_github_connections_pkey PRIMARY KEY (user_id),
+    CONSTRAINT user_github_connections_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE
+);
+
+COMMENT ON TABLE public.user_github_connections IS '用户自己的 GitHub OAuth 连接。令牌加密后入库，同步 skill 时只用当前操作者的这一份。';
+
+CREATE TABLE public.skill_git_sources (
+    skill_id integer NOT NULL,
+    repo character varying(200) NOT NULL,
+    ref character varying(200) NOT NULL,
+    subpath character varying(500),
+    last_synced_sha character varying(40),
+    last_synced_fingerprint character varying(64),
+    last_synced_at timestamp without time zone,
+    last_synced_by integer,
+    created_at timestamp without time zone DEFAULT now(),
+    updated_at timestamp without time zone DEFAULT now(),
+    CONSTRAINT skill_git_sources_pkey PRIMARY KEY (skill_id),
+    CONSTRAINT skill_git_sources_skill_id_fkey FOREIGN KEY (skill_id) REFERENCES public.skills(id) ON DELETE CASCADE,
+    CONSTRAINT skill_git_sources_last_synced_by_fkey FOREIGN KEY (last_synced_by) REFERENCES public.users(id) ON DELETE SET NULL
+);
+
+COMMENT ON TABLE public.skill_git_sources IS 'skill 的 GitHub 来源：仓库、分支或 Tag、可选子目录。同步只覆盖草稿，并用内容指纹判断页面上有没有改过。';
+
+
+--
 -- PostgreSQL database dump complete
 --
 
 \unrestrict dEH654jICKosgMjp3SoC1CjNTxO70EaCG5CV4iWvEthMaNa2KbfE0pjfv2tZdhQ
+
+-- User credit pools (existing installations: user_credit_pool.sql).
+BEGIN;
+CREATE TABLE IF NOT EXISTS public.user_credit_accounts (
+ id BIGSERIAL PRIMARY KEY,
+ user_id INTEGER REFERENCES public.users(id) ON DELETE SET NULL,
+ original_user_id INTEGER NOT NULL,
+ tenant_id INTEGER NOT NULL REFERENCES public.tenant(id),
+ active BOOLEAN NOT NULL DEFAULT TRUE,
+ created_at TIMESTAMP NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_user_credit_active ON public.user_credit_accounts(user_id) WHERE active;
+CREATE TABLE IF NOT EXISTS public.credit_transfers (
+ id BIGSERIAL PRIMARY KEY, request_key VARCHAR(64) NOT NULL UNIQUE,
+ tenant_id INTEGER NOT NULL REFERENCES public.tenant(id),
+ target_user_id INTEGER NOT NULL, account_id BIGINT NOT NULL REFERENCES public.user_credit_accounts(id),
+ amount NUMERIC(12,2) NOT NULL CHECK(amount > 0), operator_id INTEGER NOT NULL,
+ note TEXT, fingerprint TEXT NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT now()
+);
+ALTER TABLE public.credit_transactions ADD COLUMN IF NOT EXISTS funding_source TEXT NOT NULL DEFAULT 'tenant';
+ALTER TABLE public.credit_transactions ADD COLUMN IF NOT EXISTS funding_user_id INTEGER;
+ALTER TABLE public.credit_transactions ADD COLUMN IF NOT EXISTS funding_account_id BIGINT REFERENCES public.user_credit_accounts(id);
+ALTER TABLE public.credit_transactions ADD COLUMN IF NOT EXISTS transfer_id BIGINT REFERENCES public.credit_transfers(id);
+ALTER TABLE public.chat_session_detail ADD COLUMN IF NOT EXISTS funding_source TEXT NOT NULL DEFAULT 'tenant';
+ALTER TABLE public.chat_session_detail ADD COLUMN IF NOT EXISTS funding_user_id INTEGER;
+ALTER TABLE public.chat_session_detail ADD COLUMN IF NOT EXISTS funding_account_id BIGINT REFERENCES public.user_credit_accounts(id);
+ALTER TABLE public.chat_session_detail ADD COLUMN IF NOT EXISTS funding_tenant_id INTEGER;
+ALTER TABLE public.chat_session_detail ADD COLUMN IF NOT EXISTS billing_active BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE INDEX IF NOT EXISTS idx_user_credit_inflight ON public.chat_session_detail(funding_account_id) WHERE billing_active AND funding_source='user';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_credit_transfer_side ON public.credit_transactions(transfer_id,tx_type) WHERE transfer_id IS NOT NULL;
+CREATE OR REPLACE FUNCTION public.prepare_user_credit_lifecycle(uid INTEGER) RETURNS VOID LANGUAGE plpgsql AS $$
+DECLARE a RECORD; net NUMERIC;
+BEGIN
+ PERFORM 1 FROM public.users WHERE id=uid FOR UPDATE;
+ SELECT * INTO a FROM public.user_credit_accounts WHERE user_id=uid AND active;
+ IF NOT FOUND THEN RETURN; END IF;
+ PERFORM 1 FROM public.tenant WHERE id=a.tenant_id FOR UPDATE;
+ PERFORM 1 FROM public.credit_accounts WHERE tenant_id=a.tenant_id FOR UPDATE;
+ PERFORM 1 FROM public.user_credit_accounts WHERE id=a.id FOR UPDATE;
+ SELECT COALESCE(SUM(CASE WHEN tx_type='transfer_in' THEN amount WHEN tx_type='consume' THEN -amount ELSE 0 END),0)
+ INTO net FROM public.credit_transactions WHERE funding_source='user' AND funding_account_id=a.id;
+ IF net <> 0 OR EXISTS(SELECT 1 FROM public.chat_session_detail WHERE funding_account_id=a.id AND billing_active) THEN
+  RAISE EXCEPTION 'USER_CREDIT_LIFECYCLE_BLOCKED: user credit balance must be zero and no turn may be running';
+ END IF;
+ UPDATE public.user_credit_accounts SET active=FALSE WHERE id=a.id;
+END $$;
+
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='public.credit_transactions'::regclass AND conname='credit_funding_source_valid') THEN
+  ALTER TABLE public.credit_transactions ADD CONSTRAINT credit_funding_source_valid CHECK (
+   (funding_source='tenant' AND funding_account_id IS NULL AND funding_user_id IS NULL AND tx_type IN ('recharge','grant','consume','transfer_out')) OR
+   (funding_source='user' AND funding_account_id IS NOT NULL AND funding_user_id IS NOT NULL AND tx_type IN ('transfer_in','consume')));
+ END IF;
+END $$;
+CREATE OR REPLACE FUNCTION public.check_credit_transfer_pair() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE c INTEGER; net NUMERIC;
+BEGIN
+ SELECT count(*),COALESCE(SUM(CASE WHEN tx_type='transfer_out' THEN -amount ELSE amount END),0)
+ INTO c,net FROM public.credit_transactions WHERE transfer_id=NEW.id;
+ IF c<>2 OR net<>0 OR NOT EXISTS(SELECT 1 FROM public.credit_transactions WHERE transfer_id=NEW.id AND tx_type='transfer_out' AND funding_source='tenant' AND tenant_id=NEW.tenant_id AND amount=NEW.amount)
+ OR NOT EXISTS(SELECT 1 FROM public.credit_transactions WHERE transfer_id=NEW.id AND tx_type='transfer_in' AND funding_source='user' AND tenant_id=NEW.tenant_id AND funding_account_id=NEW.account_id AND amount=NEW.amount) THEN
+  RAISE EXCEPTION 'CREDIT_TRANSFER_UNBALANCED';
+ END IF;
+ RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS credit_transfer_pair ON public.credit_transfers;
+CREATE CONSTRAINT TRIGGER credit_transfer_pair AFTER INSERT ON public.credit_transfers
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.check_credit_transfer_pair();
+ALTER TABLE public.chat_session_detail ADD COLUMN IF NOT EXISTS billing_owner_token TEXT;
+ALTER TABLE public.chat_session_detail ADD COLUMN IF NOT EXISTS billing_phase TEXT;
+ALTER TABLE public.chat_session_detail ADD COLUMN IF NOT EXISTS billing_provider_started BOOLEAN;
+COMMIT;
+
+-- Tenant default invariants
+
+ALTER TABLE public.apps ADD CONSTRAINT apps_default_eligible CHECK (
+    NOT COALESCE(is_default, false) OR
+    (owner_tenant_id IS NOT NULL AND COALESCE(status = 'published', false) AND COALESCE(app_type = 'Chat', false) AND COALESCE(platform = 'Web', false) AND COALESCE(visibility IN ('tenant', 'public'), false))
+);
+CREATE UNIQUE INDEX apps_one_default_per_tenant ON public.apps(owner_tenant_id) WHERE is_default;
+
+-- Additive and idempotent; apply before enabling the API or worker.
+CREATE TABLE IF NOT EXISTS public.office_preview_jobs (
+    id bigserial PRIMARY KEY,
+    file_id integer NOT NULL,
+    revision varchar(64) NOT NULL,
+    converter_version varchar(80) NOT NULL,
+    tenant_id integer NOT NULL,
+    dataset_id uuid NOT NULL,
+    source_key text NOT NULL,
+    source_extension varchar(8) NOT NULL,
+    source_size bigint NOT NULL,
+    status varchar(12) NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','running','ready','failed')),
+    attempts integer NOT NULL DEFAULT 0 CHECK(attempts >= 0 AND attempts <= 3),
+    lease_token uuid,
+    lease_until timestamptz,
+    next_attempt_at timestamptz NOT NULL DEFAULT now(),
+    output_key text,
+    error_code varchar(40),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE(file_id, revision, converter_version),
+    CHECK(status <> 'ready' OR output_key IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS office_preview_claim_idx ON public.office_preview_jobs(status, next_attempt_at, lease_until);
+-- No FK: deleting a source must never block deletion or cascade into unrelated data.
+
+CREATE TABLE IF NOT EXISTS public.skill_shared_envs (
+    skill_id integer REFERENCES public.skills(id) ON DELETE CASCADE,
+    operation_tenant_id integer REFERENCES public.tenant(id) ON DELETE CASCADE,
+    revision integer NOT NULL,
+    configured_keys json NOT NULL DEFAULT '[]',
+    encrypted_values text NOT NULL,
+    PRIMARY KEY (skill_id, operation_tenant_id)
+);
+ALTER TABLE public.skill_user_envs ADD COLUMN IF NOT EXISTS use_organization boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS public.chat_session_skill_reads (
+    operation_tenant_id integer NOT NULL REFERENCES public.tenant(id) ON DELETE CASCADE,
+    session_id integer NOT NULL,
+    app_id integer NOT NULL REFERENCES public.apps(id) ON DELETE CASCADE,
+    skill_id integer NOT NULL REFERENCES public.skills(id) ON DELETE CASCADE,
+    kind text NOT NULL CHECK (kind IN ('body', 'asset')),
+    path text NOT NULL,
+    fingerprint text NOT NULL,
+    detail_id integer NOT NULL,
+    read_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (operation_tenant_id, session_id, app_id, skill_id, kind, path)
+);
+CREATE INDEX IF NOT EXISTS chat_session_skill_reads_recent
+    ON public.chat_session_skill_reads(operation_tenant_id, session_id, app_id, detail_id DESC, read_at DESC);
+-- Some supported databases have no unique constraint on the legacy chat IDs.
+CREATE INDEX IF NOT EXISTS chat_session_skill_reads_detail ON public.chat_session_skill_reads(detail_id);
+CREATE INDEX IF NOT EXISTS chat_session_skill_reads_session ON public.chat_session_skill_reads(session_id);
+CREATE OR REPLACE FUNCTION public.cleanup_chat_session_skill_reads() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_TABLE_NAME = 'chat_session' THEN
+        DELETE FROM public.chat_session_skill_reads WHERE session_id=OLD.id;
+    ELSE
+        DELETE FROM public.chat_session_skill_reads WHERE detail_id=OLD.id;
+    END IF;
+    RETURN OLD;
+END;
+$$;
+DROP TRIGGER IF EXISTS cleanup_skill_reads ON public.chat_session;
+CREATE TRIGGER cleanup_skill_reads AFTER DELETE ON public.chat_session
+    FOR EACH ROW EXECUTE FUNCTION public.cleanup_chat_session_skill_reads();
+DROP TRIGGER IF EXISTS cleanup_skill_reads ON public.chat_session_detail;
+CREATE TRIGGER cleanup_skill_reads AFTER DELETE ON public.chat_session_detail
+    FOR EACH ROW EXECUTE FUNCTION public.cleanup_chat_session_skill_reads();
+
+CREATE TABLE IF NOT EXISTS public.skill_category_catalog (
+    id integer PRIMARY KEY CHECK (id = 1),
+    catalog json NOT NULL
+);
