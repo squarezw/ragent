@@ -60,6 +60,7 @@ test("opening inherited settings never infers auto/manual or writes", async () =
     await callback("begin", {
       settings: {},
       datasetIds,
+      setTenantFilter() {},
       setMode(value: unknown) {
         mode = value;
       },
@@ -142,8 +143,8 @@ test("dimension compatibility preserves the prior selector rule", () => {
   assert.equal(blocked({ id: "new" }), false);
 });
 
-for (const platformShared of [false, true])
-  test(`dataset candidates respect platform sharing (${platformShared}), stale responses and failures`, async () => {
+for (const [platformShared, isSuperAdmin] of [[false, false], [true, false], [false, true], [true, true]])
+  test(`dataset candidates respect platform sharing (${platformShared}) and super admin (${isSuperAdmin}), stale responses and failures`, async () => {
     let code = "";
     function visit(node: ts.Node) {
       if (
@@ -168,6 +169,7 @@ for (const platformShared of [false, true])
         module,
         open: true,
         ownerTenantId: 8,
+        isSuperAdmin,
         platformShared,
         appId: 60,
         setLoading() {},
@@ -181,7 +183,7 @@ for (const platformShared of [false, true])
           get: (url: string) => {
             assert.equal(
               url,
-              platformShared ? "/api/v1/apps/60/datasets/candidates" : "/api/datasets"
+              isSuperAdmin || platformShared ? "/api/v1/apps/60/datasets/candidates" : "/api/datasets"
             );
             return new Promise((resolve, reject) => pending.push({ resolve, reject }));
           },
@@ -198,14 +200,14 @@ for (const platformShared of [false, true])
     pending[1].resolve({
       data: [
         { id: "same", owner_tenant_id: 8 },
-        { id: "other", owner_tenant_id: 9 },
+        { id: "other", owner_tenant_id: 9, can_select_tenant: isSuperAdmin },
         { id: "public", visibility: "public", owner_tenant_id: 9 },
       ],
     });
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(
       Array.from(updates.at(-1) || [], (item) => item.id),
-      platformShared ? ["same", "other", "public"] : ["same", "public"]
+      isSuperAdmin || platformShared ? ["same", "other", "public"] : ["same", "public"]
     );
     load();
     pending[2].reject(new Error("unavailable"));
@@ -270,4 +272,55 @@ test("ordinary editor removes the role shortcut without submitting persona conte
   assert.equal("content" in result.calls[0].payload, false);
   assert.equal("system_prompt" in result.calls[0].payload, false);
   assert.equal("settings" in result.calls[0].payload, false);
+});
+
+test("only super admins filter by tenant, and changing tenants preserves the full manual selection", async () => {
+  const compiled = ts.transpileModule(source.getFullText(), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    fileName: "editor.tsx",
+  }).outputText;
+  const rows = [
+    { id: "a", owner_tenant_id: 1, owner_tenant_name: "One", name: "Docs" },
+    { id: "b", owner_tenant_id: 2, owner_tenant_name: "Two", name: "Docs" },
+  ];
+  const state: any[] = [];
+  let index = 0;
+  const nodes: any[] = [];
+  const jsx = (type: string, props: any) => nodes.push({ type, props });
+  const mod = { exports: {} as any };
+  let saved: any;
+  vm.runInNewContext(compiled, { module: mod, exports: mod.exports, require(name: string) {
+    if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
+    if (name === "react") return {
+      useEffect() {}, useRef: () => ({ current: true }),
+      useState(initial: any) {
+        const key = index++;
+        if (!(key in state)) state[key] = Array.isArray(initial) && key !== 2 ? rows : initial;
+        return [state[key], (v: any) => { state[key] = typeof v === "function" ? v(state[key]) : v; }];
+      },
+    };
+    if (name === "next-intl") return { useTranslations: () => (key: string) => key };
+    if (name === "@/lib/axios") return { put: async (_url: string, body: any) => { saved = body; } };
+    if (name === "sonner") return { toast: { success() {} } };
+    return { Button: "button", Checkbox: "checkbox" };
+  }});
+  function render(isSuperAdmin: boolean) {
+    index = nodes.length = 0;
+    mod.exports.default({ appId: 5, datasetIds: ["a"], isSuperAdmin, platformShared: true, onSaved: async () => {} });
+    return nodes.find(n => n.type === "select")?.props;
+  }
+  assert.equal(render(false), undefined);
+  nodes.find(n => n.props.children?.includes?.("manageKnowledgeBindings") && n.type === "button").props.onClick();
+  assert.equal(render(true), undefined, "a client role alone cannot enable the picker");
+  for (const row of rows) Object.assign(row, { can_select_tenant: true });
+  assert.equal(render(false), undefined);
+  render(true).onChange({ target: { value: "2" } });
+  render(true);
+  assert.ok(!nodes.some(n => n.props.id === "knowledge-5-a"));
+  nodes.find(n => n.props.id === "knowledge-5-b").props.onCheckedChange(true);
+  render(true).onChange({ target: { value: "1" } });
+  render(true);
+  assert.ok(nodes.find(n => n.props.id === "knowledge-5-a").props.checked);
+  await nodes.find(n => n.type === "button" && n.props.children?.includes?.("save")).props.onClick();
+  assert.deepEqual(Array.from(saved.dataset_ids), ["a", "b"]);
 });
