@@ -16,7 +16,7 @@ function ids(...values: unknown[]): string[] {
     .map(value => String(value).trim()).filter(value => value !== "" && value !== "all"))];
 }
 /** Every requested resource is checked before the old handler, including bulk operations. */
-export function withKnowledgeWorkspace(handler: NextApiHandler, resource: Resource = "none"): NextApiHandler {
+export function withKnowledgeWorkspace(handler: NextApiHandler, resource: Resource = "none", operation?: "readSegments"): NextApiHandler {
   return async (req, res) => {
     try {
       const ctx = await requireWorkspaceTenant(req, res);
@@ -45,8 +45,12 @@ export function withKnowledgeWorkspace(handler: NextApiHandler, resource: Resour
           category: "SELECT id::text AS id FROM knowledge_category WHERE id::text = ANY($1::text[]) AND owner_tenant_id=$2 AND user_id=$3",
         };
         // Shared knowledge is readable across tenants, never writable through this exception.
-        if (req.method === "GET" || req.method === "HEAD") {
+        const read = req.method === "GET" || req.method === "HEAD";
+        // POST by-ids carries a batch in its body but only reads segments.
+        const segmentRead = req.method === "POST" && operation === "readSegments";
+        if (read || segmentRead) {
           for (const kind of ["dataset", "file", "segment"] as const) {
+            if (segmentRead && kind !== "segment") continue;
             sources[kind] = sources[kind].replace(
               "d.owner_tenant_id=$2",
               "(d.owner_tenant_id=$2 OR d.visibility='public')"
