@@ -1,4 +1,4 @@
-import { withKnowledgeWorkspace } from "@/lib/workspaceKnowledge";
+import { knowledgeWorkspaceContext, withKnowledgeWorkspace } from "@/lib/workspaceKnowledge";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { requireAuth } from "@/lib/auth";
 import pool from "@/lib/db";
@@ -13,7 +13,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     return;
   }
 
-  const { segment_ids } = req.body;
+  const { segment_ids } = req.body ?? {};
 
   if (!Array.isArray(segment_ids) || segment_ids.length === 0 ||
       !segment_ids.every((id: unknown) =>
@@ -28,6 +28,8 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     const client = await pool.connect();
     try {
       // 查询指定 segment_ids 的详细信息，包括文件信息
+      const ctx = knowledgeWorkspaceContext(req);
+      if (!ctx) return res.status(503).json({ error: "WORKSPACE_SCOPE_UNAVAILABLE" });
       const sql = `
         SELECT 
           s.id,
@@ -41,11 +43,17 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
           f.path
         FROM knowledge_segments s
         JOIN knowledge_files f ON s.file_id = f.id
+        ${ctx.enabled ? "JOIN datasets d ON d.id = f.dataset_id" : ""}
         WHERE s.id = ANY($1::int[])
+        ${ctx.enabled ? "AND (d.visibility='public' OR (d.owner_tenant_id=$2 AND can_access_dataset($3,d.id)))" : ""}
         ORDER BY s.id
       `;
 
-      const dbRes = await client.query(sql, [segment_ids]);
+      const uniqueIds = [...new Set(segment_ids.map(Number))];
+      const dbRes = await client.query(sql, ctx.enabled ? [uniqueIds, ctx.tenantId, ctx.actorUserId] : [uniqueIds]);
+      if (ctx.enabled && dbRes.rows.length !== uniqueIds.length) {
+        return res.status(404).json({ error: "WORKSPACE_RESOURCE_NOT_FOUND" });
+      }
 
       res.status(200).json({
         segments: dbRes.rows,
