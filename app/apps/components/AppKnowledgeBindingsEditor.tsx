@@ -26,11 +26,13 @@ type Dataset = {
 export default function AppKnowledgeBindingsEditor({
   appId,
   ownerTenantId,
+  platformShared,
   settings,
   datasetIds,
   onSaved,
 }: {
   appId: number;
+  platformShared: boolean;
   ownerTenantId?: number | null;
   settings?: Record<string, unknown>;
   datasetIds: string[];
@@ -61,12 +63,15 @@ export default function AppKnowledgeBindingsEditor({
     setFailed(false);
     setDatasets([]);
     axios
-      .get<Dataset[]>("/api/datasets")
+      .get<Dataset[]>(
+        platformShared ? `/api/v1/apps/${appId}/datasets/candidates` : "/api/datasets"
+      )
       .then(({ data }) => {
         if (current)
           setDatasets(
             data.filter(
               (dataset) =>
+                platformShared ||
                 dataset.visibility === "public" ||
                 (!!ownerTenantId && Number(dataset.owner_tenant_id) === ownerTenantId)
             )
@@ -81,7 +86,7 @@ export default function AppKnowledgeBindingsEditor({
     return () => {
       current = false;
     };
-  }, [open, ownerTenantId]);
+  }, [open, ownerTenantId, platformShared, appId]);
 
   const begin = () => {
     const stored = settings?.auto_select_datasets;
@@ -106,7 +111,14 @@ export default function AppKnowledgeBindingsEditor({
     !selected.includes(dataset.id);
   const missing = selected.filter((id) => !datasets.some((dataset) => dataset.id === id));
   const save = async () => {
-    if (!dirty || mode === null || loading || failed || saving || (!mode && missing.length > 0))
+    if (
+      !dirty ||
+      mode === null ||
+      loading ||
+      failed ||
+      saving ||
+      (missing.length > 0 && (platformShared ? mode : !mode))
+    )
       return;
     setSaving(true);
     try {
@@ -158,6 +170,11 @@ export default function AppKnowledgeBindingsEditor({
               />
               {t("autoSelectDatasets")}
             </label>
+            {mode !== null && (
+              <p className="text-sm text-muted-foreground">
+                {t(mode ? "autoSelectionScope" : "knowledgeSelectionScope")}
+              </p>
+            )}
             {mode === null && (
               <p className="text-sm text-muted-foreground">{t("knowledgeSelectionInherited")}</p>
             )}
@@ -196,8 +213,10 @@ export default function AppKnowledgeBindingsEditor({
                 ))}
               </div>
             )}
-            {!loading && !failed && missing.length > 0 && mode !== true && (
-              <p className="text-sm text-destructive">{t("knowledgeBindingsNeedCleanup")}</p>
+            {!loading && !failed && missing.length > 0 && (platformShared || mode !== true) && (
+              <p className="text-sm text-destructive">
+                {t(platformShared ? "sharedBindingsPreserved" : "knowledgeBindingsNeedCleanup")}
+              </p>
             )}
           </div>
           <DialogFooter>
@@ -212,7 +231,7 @@ export default function AppKnowledgeBindingsEditor({
                 loading ||
                 failed ||
                 saving ||
-                (!mode && missing.length > 0)
+                (missing.length > 0 && (platformShared ? mode : !mode))
               }
             >
               {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

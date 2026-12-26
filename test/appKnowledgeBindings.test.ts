@@ -87,6 +87,7 @@ test("binding save writes only dedicated fields, and guards inherited/unchanged/
       failed: false,
       saving: false,
       missing: [],
+      platformShared: false,
       selected: ["kb"],
       appId: 60,
       active: { current: true },
@@ -118,6 +119,15 @@ test("binding save writes only dedicated fields, and guards inherited/unchanged/
       await callback("save", { ...context, ...blocked })();
       assert.equal(calls.length, 0);
     }
+    await callback("save", {
+      ...context,
+      platformShared: true,
+      missing: ["hidden"],
+      selected: ["kb", "hidden"],
+    })();
+    assert.equal(calls.length, mode ? 0 : 1);
+    if (!mode)
+      assert.deepEqual(Array.from(calls[0].body.dataset_ids as string[]), ["kb", "hidden"]);
   }
 });
 
@@ -132,103 +142,121 @@ test("dimension compatibility preserves the prior selector rule", () => {
   assert.equal(blocked({ id: "new" }), false);
 });
 
-test("candidate loading filters tenants, ignores stale responses, and reports failure", async () => {
-  let code = "";
-  function visit(node: ts.Node) {
-    if (
-      ts.isCallExpression(node) &&
-      node.expression.getText(source) === "useEffect" &&
-      node.arguments[0]?.getText(source).includes('"/api/datasets"')
-    )
-      code = node.arguments[0].getText(source);
-    ts.forEachChild(node, visit);
-  }
-  visit(source);
-  assert.ok(code);
-  const pending: { resolve: (value: unknown) => void; reject: (reason: unknown) => void }[] = [];
-  const updates: { id: string }[][] = [];
-  let failed = false;
-  const module = { exports: null as unknown };
-  vm.runInNewContext(
-    ts.transpileModule(`module.exports = ${code}`, {
-      compilerOptions: { target: ts.ScriptTarget.ES2020 },
-    }).outputText,
-    {
-      module,
-      open: true,
-      ownerTenantId: 8,
-      setLoading() {},
-      setFailed(value: boolean) {
-        failed = value;
-      },
-      setDatasets(value: { id: string }[]) {
-        updates.push(value);
-      },
-      axios: { get: () => new Promise((resolve, reject) => pending.push({ resolve, reject })) },
+for (const platformShared of [false, true])
+  test(`dataset candidates respect platform sharing (${platformShared}), stale responses and failures`, async () => {
+    let code = "";
+    function visit(node: ts.Node) {
+      if (
+        ts.isCallExpression(node) &&
+        node.expression.getText(source) === "useEffect" &&
+        node.arguments[0]?.getText(source).includes('"/api/datasets"')
+      )
+        code = node.arguments[0].getText(source);
+      ts.forEachChild(node, visit);
     }
-  );
-  const load = module.exports as () => () => void;
-  const cleanup = load();
-  cleanup();
-  pending[0].resolve({ data: [{ id: "stale", owner_tenant_id: 8 }] });
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(updates.length, 1);
-  load();
-  pending[1].resolve({
-    data: [
-      { id: "same", owner_tenant_id: 8 },
-      { id: "other", owner_tenant_id: 9 },
-      { id: "public", visibility: "public", owner_tenant_id: 9 },
-    ],
-  });
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(
-    Array.from(updates.at(-1) || [], (item) => item.id),
-    ["same", "public"]
-  );
-  load();
-  pending[2].reject(new Error("unavailable"));
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(failed, true);
-});
-
-test("knowledge binding proxy uses the existing authenticated forwarding contract", async () => {
-  const file = readFileSync(
-    new URL("../pages/api/v1/apps/[id]/datasets/index.ts", import.meta.url),
-    "utf8"
-  );
-  let forwarded: { req: unknown; options: { path: string; allow: string[] } } | undefined;
-  const module = { exports: {} as { default?: (req: unknown, res: unknown) => Promise<void> } };
-  vm.runInNewContext(
-    ts.transpileModule(file, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
-    {
-      module,
-      exports: module.exports,
-      require: () => ({
-        queryStr: (id: string) => id,
-        proxySkillsApi: async (
-          req: unknown,
-          _res: unknown,
-          options: { path: string; allow: string[] }
-        ) => {
-          forwarded = { req, options };
+    visit(source);
+    assert.ok(code);
+    const pending: { resolve: (value: unknown) => void; reject: (reason: unknown) => void }[] = [];
+    const updates: { id: string }[][] = [];
+    let failed = false;
+    const module = { exports: null as unknown };
+    vm.runInNewContext(
+      ts.transpileModule(`module.exports = ${code}`, {
+        compilerOptions: { target: ts.ScriptTarget.ES2020 },
+      }).outputText,
+      {
+        module,
+        open: true,
+        ownerTenantId: 8,
+        platformShared,
+        appId: 60,
+        setLoading() {},
+        setFailed(value: boolean) {
+          failed = value;
         },
-      }),
-    }
-  );
-  const req = {
-    query: { id: "60" },
-    method: "PUT",
-    headers: { "x-workspace-tenant-id": "8" },
-    body: { auto_select_datasets: false, dataset_ids: [] },
-  };
-  assert.ok(module.exports.default);
-  await module.exports.default(req, {});
-  assert.ok(forwarded);
-  assert.equal(forwarded.req, req);
-  assert.equal(forwarded.options.path, "/api/v1/apps/60/datasets");
-  assert.deepEqual(Array.from(forwarded.options.allow), ["PUT"]);
-});
+        setDatasets(value: { id: string }[]) {
+          updates.push(value);
+        },
+        axios: {
+          get: (url: string) => {
+            assert.equal(
+              url,
+              platformShared ? "/api/v1/apps/60/datasets/candidates" : "/api/datasets"
+            );
+            return new Promise((resolve, reject) => pending.push({ resolve, reject }));
+          },
+        },
+      }
+    );
+    const load = module.exports as () => () => void;
+    const cleanup = load();
+    cleanup();
+    pending[0].resolve({ data: [{ id: "stale", owner_tenant_id: 8 }] });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(updates.length, 1);
+    load();
+    pending[1].resolve({
+      data: [
+        { id: "same", owner_tenant_id: 8 },
+        { id: "other", owner_tenant_id: 9 },
+        { id: "public", visibility: "public", owner_tenant_id: 9 },
+      ],
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(
+      Array.from(updates.at(-1) || [], (item) => item.id),
+      platformShared ? ["same", "other", "public"] : ["same", "public"]
+    );
+    load();
+    pending[2].reject(new Error("unavailable"));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(failed, true);
+  });
+
+for (const candidates of [false, true])
+  test(`knowledge proxy forwards authenticated ${candidates ? "candidate reads" : "binding writes"}`, async () => {
+    const file = readFileSync(
+      new URL(
+        `../pages/api/v1/apps/[id]/datasets/${candidates ? "candidates" : "index"}.ts`,
+        import.meta.url
+      ),
+      "utf8"
+    );
+    let forwarded: { req: unknown; options: { path: string; allow: string[] } } | undefined;
+    const module = { exports: {} as { default?: (req: unknown, res: unknown) => Promise<void> } };
+    vm.runInNewContext(
+      ts.transpileModule(file, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
+      {
+        module,
+        exports: module.exports,
+        require: () => ({
+          queryStr: (id: string) => id,
+          proxySkillsApi: async (
+            req: unknown,
+            _res: unknown,
+            options: { path: string; allow: string[] }
+          ) => {
+            forwarded = { req, options };
+          },
+        }),
+      }
+    );
+    const req = {
+      query: { id: "60" },
+      method: candidates ? "GET" : "PUT",
+      headers: { "x-workspace-tenant-id": "8" },
+      body: { auto_select_datasets: false, dataset_ids: [] },
+    };
+    assert.ok(module.exports.default);
+    await module.exports.default(req, {});
+    assert.ok(forwarded);
+    assert.equal(forwarded.req, req);
+    assert.equal(
+      forwarded.options.path,
+      candidates ? "/api/v1/apps/60/datasets/candidates" : "/api/v1/apps/60/datasets"
+    );
+    assert.deepEqual(Array.from(forwarded.options.allow), [req.method]);
+  });
 
 test("ordinary editor removes the role shortcut without submitting persona content", async () => {
   const page = readFileSync(new URL("../app/apps/page.tsx", import.meta.url), "utf8");
