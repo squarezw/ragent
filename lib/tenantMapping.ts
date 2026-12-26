@@ -1,12 +1,31 @@
 import pool from "./db";
 
-// company_code → oa_userid
-const COMPANY_OA_USERID: Record<string, string> = {
-  ZSH: "6",
-  ZFZ: "5",
-};
+// Server-only JSON object. Resolve only on OA requests so other routes
+// do not depend on this optional integration.
+function oaUsers(): Map<string, string> {
+  const raw = process.env.PROCESS_OA_USER_IDS?.trim();
+  const result = new Map<string, string>();
+  if (!raw) return result;
+  let config: unknown;
+  try {
+    config = JSON.parse(raw);
+  } catch {
+    throw new Error("Invalid PROCESS_OA_USER_IDS JSON");
+  }
+  if (!config || typeof config !== "object" || Array.isArray(config)) {
+    throw new Error("Invalid PROCESS_OA_USER_IDS mapping");
+  }
+  for (const [key, value] of Object.entries(config)) {
+    const code = key.trim().toUpperCase();
+    if (!code || result.has(code) || typeof value !== "string" || !value.trim()) {
+      throw new Error("Invalid PROCESS_OA_USER_IDS entry");
+    }
+    result.set(code, value.trim());
+  }
+  return result;
+}
 
-// Parse ZN_TENANT_MAPPING env: "zsh-1:zfz-2" → Map<tenantId, companyCode>
+// Parse ZN_TENANT_MAPPING env: "north-1:south-2" → Map<tenantId, companyCode>
 function parseTenantMapping(): Map<number, string> {
   const raw = process.env.ZN_TENANT_MAPPING;
   const map = new Map<number, string>();
@@ -38,7 +57,7 @@ export function getTenantIdByCompanyCode(companyCode: string): number | undefine
   return undefined;
 }
 
-// Parse ZN_KB_DATASET_MAP env: "zsh-<uuid>:zfz-<uuid>" → Map<companyCode, datasetId>
+// Parse ZN_KB_DATASET_MAP env: "north-<uuid>:south-<uuid>" → Map<companyCode, datasetId>
 function parseKbDatasetMap(): Map<string, string> {
   const raw = process.env.ZN_KB_DATASET_MAP;
   const map = new Map<string, string>();
@@ -65,7 +84,7 @@ export function getDatasetIdByCompanyCode(companyCode: string): string | undefin
 
 export function getOaUserIdByTenantId(tenantId: number): string | undefined {
   const code = tenantToCompany.get(tenantId);
-  return code ? COMPANY_OA_USERID[code] : undefined;
+  return code ? oaUsers().get(code) : undefined;
 }
 
 export async function getUserTenantId(userId: number): Promise<number | null> {
