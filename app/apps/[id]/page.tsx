@@ -344,6 +344,7 @@ export default function AppDetailPage({ params }: { params: Promise<{ id: string
             {canEditThisApp && <AppKnowledgeBindingsEditor
               key={accessScope}
               appId={appId}
+              isSuperAdmin={checkSuperAdmin(user)}
               ownerTenantId={appInfo.owner_tenant_id}
               platformShared={appInfo.visibility === "public"}
               settings={appInfo.settings}
