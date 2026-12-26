@@ -345,11 +345,12 @@ export default function AppDetailPage({ params }: { params: Promise<{ id: string
               key={accessScope}
               appId={appId}
               ownerTenantId={appInfo.owner_tenant_id}
+              platformShared={appInfo.visibility === "public"}
               settings={appInfo.settings}
               datasetIds={fixedDatasetIds || []}
               onSaved={loadAppInfo}
             />}
-            {canEditThisApp && appInfo.dataset_bindings?.some((binding) => !binding.available) && (
+            {canEditThisApp && appInfo.visibility !== "public" && appInfo.dataset_bindings?.some((binding) => !binding.available) && (
               <Button
                 type="button"
                 variant="outline"
