@@ -15,7 +15,11 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
 
   const { segment_ids } = req.body;
 
-  if (!segment_ids || !Array.isArray(segment_ids) || segment_ids.length === 0) {
+  if (!Array.isArray(segment_ids) || segment_ids.length === 0 ||
+      !segment_ids.every((id: unknown) =>
+        (typeof id === "number" || typeof id === "string") &&
+        /^[1-9]\d*$/.test(String(id)) && Number(id) <= 2147483647
+      )) {
     res.status(400).json({ error: "Missing or invalid segment_ids" });
     return;
   }
@@ -56,4 +60,4 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   }
 }
 
-export default withKnowledgeWorkspace(handler, "none");
+export default withKnowledgeWorkspace(handler, "none", "readSegments");
