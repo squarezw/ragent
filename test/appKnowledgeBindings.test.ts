@@ -200,7 +200,7 @@ for (const [platformShared, isSuperAdmin] of [[false, false], [true, false], [fa
     pending[1].resolve({
       data: [
         { id: "same", owner_tenant_id: 8 },
-        { id: "other", owner_tenant_id: 9 },
+        { id: "other", owner_tenant_id: 9, can_select_tenant: isSuperAdmin },
         { id: "public", visibility: "public", owner_tenant_id: 9 },
       ],
     });
@@ -311,6 +311,9 @@ test("only super admins filter by tenant, and changing tenants preserves the ful
   }
   assert.equal(render(false), undefined);
   nodes.find(n => n.props.children?.includes?.("manageKnowledgeBindings") && n.type === "button").props.onClick();
+  assert.equal(render(true), undefined, "a client role alone cannot enable the picker");
+  for (const row of rows) Object.assign(row, { can_select_tenant: true });
+  assert.equal(render(false), undefined);
   render(true).onChange({ target: { value: "2" } });
   render(true);
   assert.ok(!nodes.some(n => n.props.id === "knowledge-5-a"));

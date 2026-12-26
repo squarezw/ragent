@@ -19,6 +19,7 @@ type Dataset = {
   id: string;
   name: string;
   owner_tenant_id?: number | null;
+  can_select_tenant?: boolean;
   owner_tenant_name?: string | null;
   visibility?: string;
   dimension?: number | null;
@@ -70,12 +71,18 @@ export default function AppKnowledgeBindingsEditor({
       .get<Dataset[]>(
         isSuperAdmin || platformShared ? `/api/v1/apps/${appId}/datasets/candidates` : "/api/datasets"
       )
+      .catch((error) => {
+        // A legacy role name alone is not proof of a system administrator.
+        if (current && isSuperAdmin && !platformShared && error?.response?.status === 403)
+          return axios.get<Dataset[]>("/api/datasets");
+        throw error;
+      })
       .then(({ data }) => {
         if (current)
           setDatasets(
             data.filter(
               (dataset) =>
-                isSuperAdmin || platformShared ||
+                (isSuperAdmin && dataset.can_select_tenant === true) || platformShared ||
                 dataset.visibility === "public" ||
                 (!!ownerTenantId && Number(dataset.owner_tenant_id) === ownerTenantId)
             )
@@ -100,9 +107,11 @@ export default function AppKnowledgeBindingsEditor({
     setDirty(false);
     setOpen(true);
   };
+  const canSelectTenant =
+    isSuperAdmin && datasets.length > 0 && datasets.every((row) => row.can_select_tenant === true);
   const tenantKey = (dataset: Dataset) => String(dataset.owner_tenant_id ?? "none");
   const tenants = new Map<string, string>();
-  if (isSuperAdmin) {
+  if (canSelectTenant) {
     for (const dataset of datasets) {
       tenants.set(
         tenantKey(dataset),
@@ -113,7 +122,7 @@ export default function AppKnowledgeBindingsEditor({
   }
   // Filter only the rendered rows. Validation and saving use the full selection.
   const visibleDatasets = datasets.filter(
-    (dataset) => !isSuperAdmin || tenantFilter === "all" || tenantKey(dataset) === tenantFilter
+    (dataset) => !canSelectTenant || tenantFilter === "all" || tenantKey(dataset) === tenantFilter
   );
   const selectedDimensions = datasets
     .filter((dataset) => selected.includes(dataset.id))
@@ -198,7 +207,7 @@ export default function AppKnowledgeBindingsEditor({
             {mode === null && (
               <p className="text-sm text-muted-foreground">{t("knowledgeSelectionInherited")}</p>
             )}
-            {isSuperAdmin && !loading && !failed && (
+            {canSelectTenant && !loading && !failed && (
               <div className="flex items-center gap-3 text-sm">
                 <label htmlFor={`knowledge-tenant-${appId}`}>{t("filterByTenant")}</label>
                 <select
@@ -251,7 +260,7 @@ export default function AppKnowledgeBindingsEditor({
                       }}
                     />
                     <span className="min-w-0 break-words">{dataset.name}</span>
-                    {isSuperAdmin && tenantFilter === "all" && (
+                    {canSelectTenant && tenantFilter === "all" && (
                       <span className="ml-auto max-w-[40%] truncate text-xs text-muted-foreground">
                         {tenants.get(tenantKey(dataset))}
                       </span>
