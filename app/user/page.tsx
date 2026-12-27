@@ -806,8 +806,8 @@ export default function UserPage() {
       <Dialog.Root open={showDialog} onOpenChange={setShowDialog}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 bg-black/30 z-50" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg bg-card p-6 shadow-lg">
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md flex-col overflow-hidden -translate-x-1/2 -translate-y-1/2 rounded-lg bg-card p-4 shadow-lg sm:p-6">
+            <div className="mb-4 flex shrink-0 flex-wrap items-start justify-between gap-x-4 gap-y-1">
               <Dialog.Title className="text-lg font-bold">
                 {editing ? t("editUser") : t("addUser")}
               </Dialog.Title>
@@ -844,7 +844,7 @@ export default function UserPage() {
               tabIndex={-1}
               aria-hidden="true"
             />
-            <div className="space-y-4">
+            <div className="-mx-1 min-h-0 space-y-4 overflow-y-auto overscroll-contain px-1 py-1">
               {!editing ? (
                 // 新增用户：显示完整表单
                 <>
@@ -1222,28 +1222,32 @@ export default function UserPage() {
                   <Input id="edit-phone" type="tel" value={form.phone || ""} readOnly className="bg-muted text-muted-foreground" />
                 </div>
               )}
-              {error && <div className="text-destructive text-sm">{error}</div>}
-              <div className="flex flex-col gap-2 sm:flex-row sm:justify-between">
-                {editing && canDeleteUsers && (
-                  <Button
-                    variant="destructive"
-                    size="icon"
-                    title={t("deleteUser")}
-                    aria-label={t("deleteUser")}
-                    onClick={() => handleDelete(form.id)}
-                    disabled={loading}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                )}
-                <div className="flex justify-end gap-2 sm:ml-auto">
-                  <Button variant="outline" onClick={() => setShowDialog(false)} disabled={loading}>
-                    {tc("cancel")}
-                  </Button>
-                  <Button onClick={handleSubmit} disabled={loading}>
-                    {editing ? tc("save") : t("addUser")}
-                  </Button>
-                </div>
+            </div>
+            {error && (
+              <div role="alert" className="mt-2 max-h-[15dvh] shrink-0 overflow-y-auto break-words text-sm text-destructive">
+                {error}
+              </div>
+            )}
+            <div className="mt-4 flex shrink-0 items-center justify-between gap-2 border-t pt-3">
+              {editing && canDeleteUsers && (
+                <Button
+                  variant="destructive"
+                  size="icon"
+                  title={t("deleteUser")}
+                  aria-label={t("deleteUser")}
+                  onClick={() => handleDelete(form.id)}
+                  disabled={loading}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              )}
+              <div className="ml-auto flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setShowDialog(false)} disabled={loading}>
+                  {tc("cancel")}
+                </Button>
+                <Button onClick={handleSubmit} disabled={loading}>
+                  {editing ? tc("save") : t("addUser")}
+                </Button>
               </div>
             </div>
           </Dialog.Content>
