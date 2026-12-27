@@ -400,16 +400,16 @@ export default function ToolsPage() {
           ) : tools.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">{t("noData")}</div>
           ) : (
-            <Table className="table-fixed">
+            <Table className="min-w-[58rem] table-fixed">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-[26%]">{t("name")}</TableHead>
-                  <TableHead className="w-[9%]">{t("category")}</TableHead>
-                  <TableHead className="w-[18%]">{t("description")}</TableHead>
-                  <TableHead className="w-[12%]">{t("ownerColumn")}</TableHead>
-                  <TableHead className="w-[12%]">{t("creator")}</TableHead>
-                  <TableHead className="w-[10%]">{t("status")}</TableHead>
-                  <TableHead className="w-[13%] text-right">{t("actions")}</TableHead>
+                  <TableHead>{t("name")}</TableHead>
+                  <TableHead className="w-28">{t("category")}</TableHead>
+                  <TableHead className="w-[16%]">{t("description")}</TableHead>
+                  <TableHead className="w-[11%]">{t("ownerColumn")}</TableHead>
+                  <TableHead className="w-[11%]">{t("creator")}</TableHead>
+                  <TableHead className="w-[9.5rem]">{t("status")}</TableHead>
+                  <TableHead className="w-48 text-right">{t("actions")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -428,7 +428,7 @@ export default function ToolsPage() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Badge className={getCategoryBadge(tool.category)}>{tool.category}</Badge>
+                      <Badge className={`max-w-full break-all ${getCategoryBadge(tool.category)}`}>{tool.category}</Badge>
                     </TableCell>
                     <TableCell className="max-w-md truncate">{tool.description}</TableCell>
                     <TableCell
@@ -439,12 +439,12 @@ export default function ToolsPage() {
                         ? t("ownerPlatformShort")
                         : tool.owner_tenant_name || t("ownerTenantUnnamed")}
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
+                    <TableCell className="break-words text-sm text-muted-foreground">
                       {tool.created_by_name ||
                         (tool.created_by ? t("creatorDeleted") : t("creatorUnknown"))}
                     </TableCell>
                     <TableCell>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 whitespace-nowrap">
                         <Switch
                           checked={tool.is_enabled}
                           disabled={!canManageTools || (workspace.enabled && tool.platform_provided && !isSuperAdmin)}
@@ -456,7 +456,7 @@ export default function ToolsPage() {
                       </div>
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-2">
+                      <div className="flex items-center justify-end gap-1 [&>button]:w-9 [&>button]:shrink-0 [&>button]:px-0">
                         {/* 体检只对 MCP 工具有意义（native 不建立连接），
                             且只有管理员调得动后端那个端点 —— 按钮留给点不动的人，
                             等于把 403 当交互。 */}
