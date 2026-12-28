@@ -66,7 +66,8 @@ export function mount(
   let voiceCallbacks: any;
   let callActive = false;
   const activeLookups: Array<{ sessionId?: string; requestId?: string }> = [];
-  const calls = { voiceUpdates, requests, activeLookups, stop: 0, detach: 0, starts: 0, apps: [] as string[], history: [] as string[] };
+  let onEvent: ((event: unknown) => void) | undefined;
+  const calls = { warnings: 0, voiceUpdates, requests, activeLookups, stop: 0, detach: 0, starts: 0, apps: [] as string[], history: [] as string[] };
   let tenant = 3;
   let catalog = options.lateApps ? [] : [{ id: 7 }];
   const actor = 1;
@@ -137,7 +138,8 @@ export function mount(
       return sessionId ? items.filter(item => item.session_id === sessionId) : items;
     },
     snapshot: async () => run({ status: "completed", answer: "done" }),
-    subscribe: (snapshot: ChatRunSnapshot, callback: (run: ChatRunSnapshot) => void) => {
+    subscribe: (snapshot: ChatRunSnapshot, callback: (run: ChatRunSnapshot) => void, eventHandler: (event: unknown) => void) => {
+      onEvent = eventHandler;
       update = callback;
       callback(snapshot);
       return () => {
@@ -153,7 +155,7 @@ export function mount(
       jsxs: (type: any, props: any) => ({ type, props }),
     },
     "next-intl": { useTranslations: () => translator },
-    sonner: { toast: { error: no, warning: no } },
+    sonner: { toast: { error: no, warning: () => { calls.warnings++; } } },
     "@/hooks/useStreamingText": { useStreamingText: (text: string) => text },
     "@/hooks/useChatRun": {
       useChatRun: () => useRun,
@@ -165,7 +167,7 @@ export function mount(
     "@/lib/qaBusinessError": { chatAdmissionNotice },
     "@/lib/chatTurnArtifacts": { turnArtifacts },
     "@/lib/chatRun": { terminalRun, chatRunFailureNotice, chatRunErrorMessageKey },
-    "@/lib/chatSse": { parseWorkspaceBindingWarning: () => null },
+    "@/lib/chatSse": { parseWorkspaceBindingWarning: (data: unknown) => data },
     "@/lib/knowledgeWrite": { parseKnowledgeWriteConfirmation },
     "@/types/token-usage": { normalizeTurnUsage: (value: any) => value },
     "@/hooks/useDatasets": { useDatasets: () => ({ datasets: [] }) },
@@ -318,6 +320,7 @@ export function mount(
       catalog = [{ id: 7 }];
       render();
     },
+    warn: (data: unknown) => onEvent?.({ event: "workspace_warning", data }),
     captureUpdate: () => update,
     changeTenant: (id: number) => {
       tenant = id;
