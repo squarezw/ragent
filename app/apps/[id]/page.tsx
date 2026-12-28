@@ -1,6 +1,7 @@
 "use client";
 
 import { use, useState, useEffect, useRef } from "react";
+import BoundDatasetIcon from "../components/BoundDatasetIcon";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,7 +40,6 @@ import {
   ArrowLeft,
   Braces,
   Copy,
-  Database,
   Loader2,
   Plus,
   Send,
@@ -99,6 +99,7 @@ interface AppInfo {
     dataset_id: string;
     name: string;
     available: boolean;
+    visibility?: string | null;
     owner_tenant_name?: string | null;
     unavailable_reason?: string | null;
   }>;
@@ -376,9 +377,7 @@ export default function AppDetailPage({ params }: { params: Promise<{ id: string
             )}
             {appInfo.dataset_bindings?.map((binding) => (
               <div key={binding.dataset_id} className="flex min-w-0 items-start gap-3 rounded-lg border bg-background px-3 py-2.5">
-                <div className="rounded-md bg-muted p-2 text-muted-foreground shrink-0">
-                  <Database className="h-4 w-4" aria-hidden="true" />
-                </div>
+                <BoundDatasetIcon visibility={binding.available ? binding.visibility : null} />
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                     {binding.available ? (
