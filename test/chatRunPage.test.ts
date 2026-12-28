@@ -314,3 +314,44 @@ test("reloading an acknowledged first submission opens its completed session wit
   await fresh.settle();
   assert.ok(fresh.find("WelcomeView"));
 });
+
+test("binding warning appears once per conversation across replay, navigation and refresh", async () => {
+  const warning = { skipped: { datasets: 3, skills: 0, tools: 0 } };
+  const active = [run(), run({ session_id: "22", run_id: "r2" })];
+  const page = mount({ active, search: "?session_id=11" });
+  await page.settle();
+  page.warn(null);
+  assert.equal(page.calls.warnings, 0);
+  page.warn(warning);
+  page.warn(warning);
+  assert.equal(page.calls.warnings, 1);
+  page.navigate("22");
+  await page.settle();
+  page.warn(warning);
+  assert.equal(page.calls.warnings, 2);
+  page.navigate("11");
+  await page.settle();
+  page.warn(warning);
+  assert.equal(page.calls.warnings, 2);
+  const refreshed = mount({ active, search: "?session_id=11", remembered: Object.fromEntries(page.storage) });
+  await refreshed.settle();
+  refreshed.warn(warning);
+  assert.equal(refreshed.calls.warnings, 0);
+});
+
+test("starting a new conversation allows another binding warning", async () => {
+  const page = mount({ active: [run({ session_id: "22" })] });
+  await page.settle();
+  const warning = { skipped: { datasets: 1, skills: 0, tools: 0 } };
+  page.warn(warning);
+  assert.equal(page.calls.warnings, 1);
+  page.events["ragent:new-conversation"]();
+  page.render();
+  page.find("WelcomeView")!.props.onInputChange("hi");
+  page.render();
+  await page.find("WelcomeView")!.props.onSend();
+  page.render();
+  page.warn(warning);
+  page.warn(warning);
+  assert.equal(page.calls.warnings, 2);
+});

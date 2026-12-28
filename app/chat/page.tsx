@@ -139,6 +139,7 @@ export default function ChatPage() {
   const [capacityFailures, setCapacityFailures] = useState<Submission[]>([]);
   const [input, showInput] = useState("");
   const selectedSession = useRef<string | null>(null);
+  const warnedSessions = useRef(new Set<string>());
   const lastDraft = useRef("");
   const scope = `ragent:chat-view:${user?.id}:${workspace.enabled ? workspace.tenant?.id : user?.tenant_id}`;
   const draftKey = (session: string | null) => `${scope}:draft:${session ?? "new"}`;
@@ -485,24 +486,28 @@ export default function ChatPage() {
         if (!isCurrent() || event.event !== "workspace_warning") return;
         // Only the existing safe count parser can turn warnings into UI data.
         const warning = parseWorkspaceBindingWarning(event.data);
-        if (warning)
-          toast.warning(
-            t("workspaceBindingsSkipped", {
-              resources: [
-                warning.skipped.skills
-                  ? t("workspaceSkippedSkills", { count: warning.skipped.skills })
-                  : null,
-                warning.skipped.tools
-                  ? t("workspaceSkippedTools", { count: warning.skipped.tools })
-                  : null,
-                warning.skipped.datasets
-                  ? t("workspaceSkippedDatasets", { count: warning.skipped.datasets })
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(t("workspaceBindingSeparator")),
-            })
-          );
+        if (!warning) return;
+        const warningKey = `${scope}:bindings-skipped:${run.session_id}`;
+        if (warnedSessions.current.has(warningKey) || getTabValue(warningKey)) return;
+        warnedSessions.current.add(warningKey);
+        saveTabValue(warningKey, "1");
+        toast.warning(
+          t("workspaceBindingsSkipped", {
+            resources: [
+              warning.skipped.skills
+                ? t("workspaceSkippedSkills", { count: warning.skipped.skills })
+                : null,
+              warning.skipped.tools
+                ? t("workspaceSkippedTools", { count: warning.skipped.tools })
+                : null,
+              warning.skipped.datasets
+                ? t("workspaceSkippedDatasets", { count: warning.skipped.datasets })
+                : null,
+            ]
+              .filter(Boolean)
+              .join(t("workspaceBindingSeparator")),
+          })
+        );
       }
     );
   };
