@@ -37,6 +37,8 @@ interface DatasetSettingsProps {
   setContentParsing: (parsing: string) => void;
   enhanced: boolean;
   setEnhanced: (enhanced: boolean) => void;
+  includeWordHeadersFooters: boolean;
+  setIncludeWordHeadersFooters: (include: boolean) => void;
   enableOcr: boolean;
   setEnableOcr: (enableOcr: boolean) => void;
   promptType: string;
@@ -76,6 +78,8 @@ export default function DatasetSettings({
   setContentParsing,
   enhanced,
   setEnhanced,
+  includeWordHeadersFooters,
+  setIncludeWordHeadersFooters,
   enableOcr,
   setEnableOcr,
   promptType,
@@ -330,6 +334,24 @@ export default function DatasetSettings({
                 </div>
                 <p className="text-xs text-muted-foreground mt-1 ml-6">{t("ocrRecognitionDesc")}</p>
               </div>
+            </div>
+
+            <div>
+              <div className="flex items-center space-x-2">
+                <Checkbox
+                  id="includeWordHeadersFooters"
+                  checked={includeWordHeadersFooters}
+                  onCheckedChange={(checked) => setIncludeWordHeadersFooters(checked === true)}
+                  aria-describedby="wordHeadersFootersHint"
+                  disabled={disabled}
+                />
+                <Label htmlFor="includeWordHeadersFooters" className="text-sm font-medium">
+                  {t("includeWordHeadersFooters")}
+                </Label>
+              </div>
+              <p id="wordHeadersFootersHint" className="ml-6 mt-1 text-xs text-muted-foreground">
+                {t("wordHeadersFootersHint")}
+              </p>
             </div>
 
             {/* 权重设置 */}
