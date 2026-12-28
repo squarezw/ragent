@@ -18,6 +18,8 @@ interface App {
 }
 
 interface Dataset {
+  owner_tenant_id?: number | null;
+  visibility?: string;
   id: string;
   name: string;
 }
@@ -118,14 +120,22 @@ export function useAppDatasets() {
     () => new Set((selectedApp?.dataset_ids ?? []).filter((id) => catalog.has(id))),
     [selectedApp, catalog]
   );
-  const fixedBindings =
-    selectedApp?.visibility === "public" &&
-    selectedApp.status === "published" &&
-    (selectedApp.dataset_ids?.length ?? 0) > 0;
-  const available = useMemo(
-    () => (fixedBindings ? new Map([...catalog].filter(([id]) => defaults.has(id))) : catalog),
-    [catalog, defaults, fixedBindings]
-  );
+  // Bindings supply defaults. Manual additions come from the authorized tenant catalog.
+  const available = useMemo(() => {
+    if (
+      selectedApp?.visibility !== "public" ||
+      selectedApp.status !== "published" ||
+      !selectedApp.dataset_ids?.length
+    )
+      return catalog;
+    return new Map(
+      [...catalog].filter(
+        ([id, ds]) =>
+          (operationTenantId != null && Number(ds.owner_tenant_id) === Number(operationTenantId)) ||
+          (defaults.has(id) && ds.visibility === "public")
+      )
+    );
+  }, [catalog, defaults, operationTenantId, selectedApp]);
   const saved = useMemo(() => {
     if (!key || selection.key !== key || datasetState.key !== key) return null;
     try {
