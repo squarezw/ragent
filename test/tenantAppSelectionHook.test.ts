@@ -97,6 +97,11 @@ function harness(
         assert.ok(id in mocks);
         return mocks[id];
       },
+      sessionStorage: {
+        getItem: (k: string) => storage.get(k),
+        setItem: (k: string, v: string) => storage.set(k, v),
+        removeItem: (k: string) => storage.delete(k),
+      },
       localStorage: {
         getItem: (key: string) => storage.get(key) || null,
         setItem: (key: string, value: string) => storage.set(key, value),
@@ -121,6 +126,7 @@ function harness(
     get result() {
       return result;
     },
+    render,
     requests,
     storage,
     user(next: typeof initialUser | null) {
@@ -178,9 +184,9 @@ test("saved selections restore only from current scope and optional datasets are
   await h.resolve(0, { items: [app(1, 10), app(2, 20, { visibility: "public" })] });
   assert.equal(h.result.selectedAppId, "2");
   await h.resolve(0, [{ id: "allowed", name: "allowed" }]);
-  assert.deepEqual(Array.from(h.result.optionalDatasetSelections), ["allowed"]);
+  assert.deepEqual(Array.from(h.result.selectedDatasetIds), ["allowed"]);
   h.user({ id: 1, tenant_id: 20 });
-  assert.equal(h.result.optionalDatasetSelections.size, 0);
+  assert.equal(h.result.selectedDatasetIds.length, 0);
   await h.resolve(0, { items: [app(3, 20)] });
   assert.equal(h.result.selectedAppId, "3");
 });
@@ -192,4 +198,57 @@ test("workspace selection uses operation tenant without changing account identit
   assert.equal(h.result.selectedAppId, "2");
   assert.equal(h.storage.get(key), "2");
   assert.equal(h.storage.has(appSelectionKey(1, 10)), false);
+});
+
+test("employee defaults, explicit empty and restore stay distinct per chat without refetching", async () => {
+  const h = harness(undefined, { [`${appSelectionKey(1, 10)}:optional_datasets`]: "[]" });
+  await h.resolve(0, {
+    items: [app(1, 10, { dataset_ids: ["a", "b", "hidden"] }), app(2, 10, { dataset_ids: ["c"] })],
+  });
+  await h.resolve(0, [
+    { id: "a", name: "Alpha" },
+    { id: "b", name: "Beta" },
+    { id: "c", name: "Gamma" },
+  ]);
+  const names = () => Array.from(h.result.selectedDatasets, (ds: { name: string }) => ds.name);
+  assert.deepEqual(names(), ["Alpha", "Beta"]);
+  assert.equal(h.result.datasetOverride, undefined);
+  h.result.handleDatasetToggle("a");
+  h.render();
+  h.result.handleDatasetToggle("c");
+  h.render();
+  assert.deepEqual(Array.from(h.result.datasetOverride), ["b", "c"]);
+  h.result.handleClearDatasets();
+  h.render();
+  assert.deepEqual(Array.from(h.result.datasetOverride), []);
+  h.result.setDatasetSession("99", true);
+  h.render();
+  h.result.setDatasetSession(null);
+  h.render();
+  assert.deepEqual(names(), ["Alpha", "Beta"]);
+  h.result.setDatasetSession("99");
+  h.render();
+  assert.deepEqual(Array.from(h.result.datasetOverride), []);
+  h.result.handleRestoreDatasets();
+  h.render();
+  assert.equal(h.result.datasetOverride, undefined);
+  assert.deepEqual(names(), ["Alpha", "Beta"]);
+  h.select("2");
+  assert.deepEqual(names(), ["Gamma"]);
+  assert.equal(h.requests.length, 0);
+});
+
+test("published public bindings can be narrowed but never expanded", async () => {
+  const h = harness();
+  await h.resolve(0, { items: [app(1, 10, { visibility: "public", dataset_ids: ["a"] })] });
+  await h.resolve(0, [
+    { id: "a", name: "Alpha" },
+    { id: "b", name: "Beta" },
+  ]);
+  h.result.handleDatasetToggle("b");
+  h.render();
+  assert.deepEqual(Array.from(h.result.selectedDatasetIds), ["a"]);
+  h.result.handleDatasetToggle("a");
+  h.render();
+  assert.deepEqual(Array.from(h.result.datasetOverride), []);
 });

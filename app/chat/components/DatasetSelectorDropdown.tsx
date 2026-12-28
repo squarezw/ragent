@@ -8,6 +8,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuLabel,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   DropdownMenuCheckboxItem,
   DropdownMenuSub,
@@ -17,8 +19,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 interface DatasetSelectorDropdownProps {
-  optionalDatasetSelections: Set<string>;
-  selectedDatasetIds: string[];
+  selectedDatasets: { id: string; name: string }[];
+  defaultDatasetIds: Set<string>;
+  availableDatasets: Map<string, { id: string; name: string }>;
+  hasOverride: boolean;
+  onRestoreDatasets: () => void;
   onDatasetToggle: (datasetId: string) => void;
   onClearDatasets?: () => void;
   /** Tenant the user is currently operating in; other tenants' datasets are hidden. */
@@ -30,13 +35,15 @@ interface DatasetSelectorDropdownProps {
   apps?: any[];
   appsLoading?: boolean;
   selectedAppId?: string;
-  appDatasets?: any[];
   onAppSelect?: (appId: string) => void;
 }
 
 export default function DatasetSelectorDropdown({
-  optionalDatasetSelections,
-  selectedDatasetIds,
+  selectedDatasets,
+  defaultDatasetIds,
+  availableDatasets,
+  hasOverride,
+  onRestoreDatasets,
   onDatasetToggle,
   onClearDatasets,
   currentTenantId,
@@ -46,24 +53,56 @@ export default function DatasetSelectorDropdown({
 }: DatasetSelectorDropdownProps) {
   const t = useTranslations("chat");
 
-  // Only the current tenant's datasets are usable in this chat, so hide the others.
-  const tenantEntries = useMemo(() => {
+  const checked = useMemo(() => new Set(selectedDatasets.map((ds) => ds.id)), [selectedDatasets]);
+  const { tenantEntries, extraDefaults } = useMemo(() => {
+    const seen = new Set<string>();
+    const visible = (ds: { id: string }) => {
+      if (!availableDatasets.has(ds.id)) return false;
+      seen.add(ds.id);
+      return true;
+    };
     const entries = Object.entries(organizedDatasets || {}) as [string, any][];
-    if (currentTenantId === undefined || currentTenantId === null || currentTenantId === "") {
-      return entries;
-    }
-    return entries.filter(([tenantId]) => String(tenantId) === String(currentTenantId));
-  }, [organizedDatasets, currentTenantId]);
+    const tenantEntries = entries.flatMap(([id, data]) => {
+      if (currentTenantId != null && currentTenantId !== "" && String(currentTenantId) !== id)
+        return [];
+      const datasets = (data.datasets ?? []).filter(visible);
+      const departments = Object.entries(data.departments ?? {}).flatMap(
+        ([deptId, dept]: [string, any]) => {
+          const rows = (dept.datasets ?? []).filter(visible);
+          return rows.length ? [{ id: deptId, name: dept.department?.name, rows }] : [];
+        }
+      );
+      return datasets.length || departments.length
+        ? [{ id, name: data.tenant?.name, datasets, departments }]
+        : [];
+    });
+    const extraDefaults = [...defaultDatasetIds].filter(
+      (id) => !seen.has(id) && availableDatasets.has(id)
+    );
+    return { tenantEntries, extraDefaults };
+  }, [organizedDatasets, currentTenantId, availableDatasets, defaultDatasetIds]);
 
-  const canClear = optionalDatasetSelections.size > 0 && !!onClearDatasets;
-
-  // Compute display label
-  const displayLabel = useMemo(() => {
-    if (selectedDatasetIds.length === 0) {
-      return t("selectKnowledgeBase");
-    }
-    return t("selectedKbCount", { count: selectedDatasetIds.length });
-  }, [selectedDatasetIds.length, t]);
+  const displayLabel =
+    selectedDatasets.length === 1
+      ? selectedDatasets[0].name
+      : selectedDatasets.length
+        ? t("selectedKbCount", { count: selectedDatasets.length })
+        : t(hasOverride ? "kbOff" : "selectKnowledgeBase");
+  const row = (dataset: { id: string; name: string }, summary = false) => (
+    <DropdownMenuCheckboxItem
+      key={dataset.id}
+      checked={checked.has(dataset.id)}
+      onSelect={(event) => event.preventDefault()}
+      onCheckedChange={() => onDatasetToggle(dataset.id)}
+    >
+      <span className="min-w-0 break-words">{dataset.name}</span>
+      {summary && (
+        <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground">
+          {t(defaultDatasetIds.has(dataset.id) ? "kbEmployeeDefault" : "kbManual")}
+        </span>
+      )}
+    </DropdownMenuCheckboxItem>
+  );
 
   return (
     <DropdownMenu>
@@ -79,90 +118,84 @@ export default function DatasetSelectorDropdown({
           ) : (
             <Database className="w-3.5 h-3.5" />
           )}
-          <span className="max-w-[120px] truncate">{displayLabel}</span>
+          <span title={displayLabel} className="max-w-[120px] truncate">
+            {displayLabel}
+          </span>
           <ChevronDown className="w-3.5 h-3.5 opacity-50" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72 max-h-[400px] overflow-y-auto">
-        {/* Datasets section by organization */}
-        {tenantEntries.length > 0 ? (
-          <>
-            <DropdownMenuLabel className="flex items-center gap-2 text-xs">
-              <Database className="w-3 h-3" />
-              {t("specifyDatasets")}
-              {canClear && (
-                <button
-                  type="button"
-                  onClick={onClearDatasets}
-                  title={t("clearKnowledgeBase")}
-                  className="ml-auto rounded px-1.5 py-0.5 text-xs font-normal text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  {t("clearKbShort")}
-                </button>
-              )}
-            </DropdownMenuLabel>
-
-            {tenantEntries.map(([tenantId, tenantData]: [string, any]) => (
-              <DropdownMenuSub key={tenantId}>
-                <DropdownMenuSubTrigger className="pl-2">
-                  <Building2 className="w-3.5 h-3.5 mr-2 text-primary" />
-                  <span>{tenantData.tenant?.name || "Unknown"}</span>
-                </DropdownMenuSubTrigger>
-                <DropdownMenuPortal>
-                  <DropdownMenuSubContent className="max-h-[300px] overflow-y-auto">
-                    {/* Tenant-level datasets */}
-                    {tenantData.datasets?.map((dataset: any) => (
-                      <DropdownMenuCheckboxItem
-                        key={dataset.id}
-                        checked={optionalDatasetSelections.has(dataset.id)}
-                        onCheckedChange={() => onDatasetToggle(dataset.id)}
-                      >
-                        {dataset.name}
-                      </DropdownMenuCheckboxItem>
-                    ))}
-
-                    {/* Department submenus */}
-                    {Object.entries(tenantData.departments || {}).map(
-                      ([deptId, deptData]: [string, any]) => {
-                        if (!deptData.datasets?.length) return null;
-                        return (
-                          <DropdownMenuSub key={deptId}>
-                            <DropdownMenuSubTrigger className="pl-2">
-                              <Users className="w-3.5 h-3.5 mr-2 text-muted-foreground" />
-                              <span>{deptData.department?.name}</span>
-                              <span className="ml-auto text-xs text-muted-foreground">
-                                ({deptData.datasets.length})
-                              </span>
-                            </DropdownMenuSubTrigger>
-                            <DropdownMenuPortal>
-                              <DropdownMenuSubContent className="max-h-[200px] overflow-y-auto">
-                                {deptData.datasets.map((dataset: any) => (
-                                  <DropdownMenuCheckboxItem
-                                    key={dataset.id}
-                                    checked={optionalDatasetSelections.has(dataset.id)}
-                                    onCheckedChange={() => onDatasetToggle(dataset.id)}
-                                  >
-                                    {dataset.name}
-                                  </DropdownMenuCheckboxItem>
-                                ))}
-                              </DropdownMenuSubContent>
-                            </DropdownMenuPortal>
-                          </DropdownMenuSub>
-                        );
-                      }
-                    )}
-                  </DropdownMenuSubContent>
-                </DropdownMenuPortal>
-              </DropdownMenuSub>
-            ))}
-          </>
+      <DropdownMenuContent
+        align="end"
+        className="w-72 max-w-[calc(100vw-2rem)] max-h-[min(400px,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto"
+      >
+        <div className="flex items-center justify-between">
+          <DropdownMenuLabel className="text-xs">{t("kbCurrent")}</DropdownMenuLabel>
+          {onClearDatasets && (!hasOverride || checked.size > 0) && (
+            <DropdownMenuItem
+              className="text-xs text-muted-foreground"
+              onSelect={(event) => {
+                event.preventDefault();
+                onClearDatasets();
+              }}
+              title={t("clearKnowledgeBase")}
+            >
+              {t("clearKbShort")}
+            </DropdownMenuItem>
+          )}
+        </div>
+        {checked.size ? (
+          <div className="max-h-36 overflow-y-auto">
+            {selectedDatasets.map((ds) => row(ds, true))}
+          </div>
         ) : (
-          /* Empty state */
-          !orgLoading && (
-            <div className="px-2 py-3 text-sm text-muted-foreground text-center">
-              {t("noKnowledgeBase")}
-            </div>
-          )
+          <p className="px-2 py-1 text-xs text-muted-foreground">
+            {t(hasOverride ? "kbOff" : "kbFollowDefault")}
+          </p>
+        )}
+        {hasOverride && (
+          <DropdownMenuItem onSelect={onRestoreDatasets} className="text-xs text-primary">
+            {t("kbRestore")}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="flex items-center gap-2 text-xs">
+          <Database className="h-3 w-3" />
+          {t("specifyDatasets")}
+        </DropdownMenuLabel>
+        {extraDefaults.map((id) => row(availableDatasets.get(id)!))}
+        {tenantEntries.map((tenant) => (
+          <DropdownMenuSub key={tenant.id}>
+            <DropdownMenuSubTrigger className="pl-2">
+              <Building2 className="mr-2 h-3.5 w-3.5 text-primary" />
+              {tenant.name}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuPortal>
+              <DropdownMenuSubContent className="max-h-[300px] max-w-xs overflow-y-auto">
+                {tenant.datasets.map((ds: { id: string; name: string }) => row(ds))}
+                {tenant.departments.map((dept) => (
+                  <DropdownMenuSub key={dept.id}>
+                    <DropdownMenuSubTrigger className="pl-2">
+                      <Users className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
+                      {dept.name}
+                      <span className="ml-auto pl-2 text-xs text-muted-foreground">
+                        ({dept.rows.length})
+                      </span>
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuPortal>
+                      <DropdownMenuSubContent className="max-h-[200px] max-w-xs overflow-y-auto">
+                        {dept.rows.map((ds: { id: string; name: string }) => row(ds))}
+                      </DropdownMenuSubContent>
+                    </DropdownMenuPortal>
+                  </DropdownMenuSub>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuPortal>
+          </DropdownMenuSub>
+        ))}
+        {!tenantEntries.length && !extraDefaults.length && !orgLoading && (
+          <div className="px-2 py-3 text-center text-sm text-muted-foreground">
+            {t("noKnowledgeBase")}
+          </div>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
