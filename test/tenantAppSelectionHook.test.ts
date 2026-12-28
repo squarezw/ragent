@@ -168,7 +168,7 @@ test("late account A lists cannot replace account B choices or optional datasets
   assert.equal(h.result.selectedAppId, "2");
   await h.resolve(0, { items: [app(1, 10)] });
   assert.equal(h.result.selectedAppId, "2");
-  await h.resolve(0, [{ id: "old", name: "old" }]);
+  await h.resolve(0, [{ id: "old", owner_tenant_id: 10, name: "old" }]);
   assert.equal(h.result.selectedDatasetIds.length, 0);
   h.user(null);
   assert.equal(h.result.apps.length, 0);
@@ -183,7 +183,7 @@ test("saved selections restore only from current scope and optional datasets are
   });
   await h.resolve(0, { items: [app(1, 10), app(2, 20, { visibility: "public" })] });
   assert.equal(h.result.selectedAppId, "2");
-  await h.resolve(0, [{ id: "allowed", name: "allowed" }]);
+  await h.resolve(0, [{ id: "allowed", owner_tenant_id: 10, name: "allowed" }]);
   assert.deepEqual(Array.from(h.result.selectedDatasetIds), ["allowed"]);
   h.user({ id: 1, tenant_id: 20 });
   assert.equal(h.result.selectedDatasetIds.length, 0);
@@ -206,9 +206,9 @@ test("employee defaults, explicit empty and restore stay distinct per chat witho
     items: [app(1, 10, { dataset_ids: ["a", "b", "hidden"] }), app(2, 10, { dataset_ids: ["c"] })],
   });
   await h.resolve(0, [
-    { id: "a", name: "Alpha" },
-    { id: "b", name: "Beta" },
-    { id: "c", name: "Gamma" },
+    { id: "a", owner_tenant_id: 10, name: "Alpha" },
+    { id: "b", owner_tenant_id: 10, name: "Beta" },
+    { id: "c", owner_tenant_id: 10, name: "Gamma" },
   ]);
   const names = () => Array.from(h.result.selectedDatasets, (ds: { name: string }) => ds.name);
   assert.deepEqual(names(), ["Alpha", "Beta"]);
@@ -238,17 +238,51 @@ test("employee defaults, explicit empty and restore stay distinct per chat witho
   assert.equal(h.requests.length, 0);
 });
 
-test("published public bindings can be narrowed but never expanded", async () => {
+test("public employee defaults allow authorized tenant additions and reject foreign or unknown IDs", async () => {
   const h = harness();
-  await h.resolve(0, { items: [app(1, 10, { visibility: "public", dataset_ids: ["a"] })] });
+  await h.resolve(0, {
+    items: [app(1, 10, { visibility: "public", dataset_ids: ["a", "hidden"] })],
+  });
   await h.resolve(0, [
-    { id: "a", name: "Alpha" },
-    { id: "b", name: "Beta" },
+    { id: "a", name: "Alpha", owner_tenant_id: 10 },
+    { id: "b", name: "Beta", owner_tenant_id: 10, visibility: "dept" },
+    { id: "c", name: "Other", owner_tenant_id: 20, visibility: "public" },
   ]);
-  h.result.handleDatasetToggle("b");
-  h.render();
   assert.deepEqual(Array.from(h.result.selectedDatasetIds), ["a"]);
+  assert.equal(h.result.datasetOverride, undefined);
+  for (const id of ["hidden", "c", "b"]) {
+    h.result.handleDatasetToggle(id);
+    h.render();
+  }
+  assert.deepEqual(Array.from(h.result.datasetOverride), ["a", "b"]);
   h.result.handleDatasetToggle("a");
   h.render();
+  assert.deepEqual(Array.from(h.result.datasetOverride), ["b"]);
+  h.result.handleClearDatasets();
+  h.render();
   assert.deepEqual(Array.from(h.result.datasetOverride), []);
+  h.result.handleRestoreDatasets();
+  h.render();
+  assert.deepEqual(Array.from(h.result.selectedDatasetIds), ["a"]);
+  assert.equal(h.result.datasetOverride, undefined);
+  assert.equal(h.requests.length, 0);
+});
+
+test("workspace tenant governs additions while accessible public defaults remain usable", async () => {
+  const h = harness({ id: 1, tenant_id: 10 }, {}, { enabled: true, tenant: { id: 20 } });
+  await h.resolve(0, {
+    items: [app(1, 20, { visibility: "public", dataset_ids: ["shared", "private"] })],
+  });
+  await h.resolve(0, [
+    { id: "shared", name: "Shared", owner_tenant_id: 10, visibility: "public" },
+    { id: "private", name: "Private", owner_tenant_id: 10, visibility: "private" },
+    { id: "local", name: "Local", owner_tenant_id: 20, visibility: "tenant" },
+  ]);
+  assert.deepEqual(Array.from(h.result.selectedDatasetIds), ["shared"]);
+  h.result.handleDatasetToggle("local");
+  h.render();
+  assert.deepEqual(Array.from(h.result.datasetOverride), ["shared", "local"]);
+  h.result.handleDatasetToggle("private");
+  h.render();
+  assert.deepEqual(Array.from(h.result.datasetOverride), ["shared", "local"]);
 });
