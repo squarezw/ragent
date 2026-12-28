@@ -48,6 +48,7 @@ const DEFAULT_DATASET_CONFIG = {
   contentParsing: "local",
   enhanced: false,
   enableOcr: false,
+  includeWordHeadersFooters: false,
   promptType: "3",
   vectorWeight: 0.6,
   textWeight: 0.4,
@@ -187,6 +188,9 @@ export default function DatasetsPage() {
   const [segmentModel, setSegmentModel] = useState(DEFAULT_DATASET_CONFIG.segmentModel);
   const [contentParsing, setContentParsing] = useState(DEFAULT_DATASET_CONFIG.contentParsing);
   const [enhanced, setEnhanced] = useState(DEFAULT_DATASET_CONFIG.enhanced);
+  const [includeWordHeadersFooters, setIncludeWordHeadersFooters] = useState(
+    DEFAULT_DATASET_CONFIG.includeWordHeadersFooters
+  );
   const [enableOcr, setEnableOcr] = useState(DEFAULT_DATASET_CONFIG.enableOcr);
   const [promptType, setPromptType] = useState(DEFAULT_DATASET_CONFIG.promptType);
   const [vectorWeight, setVectorWeight] = useState(DEFAULT_DATASET_CONFIG.vectorWeight);
@@ -261,6 +265,7 @@ export default function DatasetsPage() {
     setSegmentModel(DEFAULT_DATASET_CONFIG.segmentModel);
     setContentParsing(DEFAULT_DATASET_CONFIG.contentParsing);
     setEnhanced(DEFAULT_DATASET_CONFIG.enhanced);
+    setIncludeWordHeadersFooters(DEFAULT_DATASET_CONFIG.includeWordHeadersFooters);
     setEnableOcr(DEFAULT_DATASET_CONFIG.enableOcr);
     setPromptType(DEFAULT_DATASET_CONFIG.promptType);
     setVectorWeight(DEFAULT_DATASET_CONFIG.vectorWeight);
@@ -326,6 +331,7 @@ export default function DatasetsPage() {
         contentParsing,
         enhanced,
         enableOcr,
+        includeWordHeadersFooters,
         vectorWeight,
         textWeight,
         rerankService,
@@ -396,6 +402,7 @@ export default function DatasetsPage() {
         contentParsing,
         enhanced,
         enableOcr,
+        includeWordHeadersFooters,
         vectorWeight,
         textWeight,
         rerankService,
@@ -462,6 +469,7 @@ export default function DatasetsPage() {
     setSegmentModel(s.segmentModel || DEFAULT_DATASET_CONFIG.segmentModel);
     setContentParsing(s.contentParsing || DEFAULT_DATASET_CONFIG.contentParsing);
     setEnhanced(s.enhanced || DEFAULT_DATASET_CONFIG.enhanced);
+    setIncludeWordHeadersFooters(s.includeWordHeadersFooters === true);
     setEnableOcr(s.enableOcr || DEFAULT_DATASET_CONFIG.enableOcr);
     setPromptType(s.promptType || DEFAULT_DATASET_CONFIG.promptType);
     setRerankService(s.rerankService || DEFAULT_DATASET_CONFIG.rerankService);
@@ -761,6 +769,8 @@ export default function DatasetsPage() {
                   setContentParsing={setContentParsing}
                   enhanced={enhanced}
                   setEnhanced={setEnhanced}
+                  includeWordHeadersFooters={includeWordHeadersFooters}
+                  setIncludeWordHeadersFooters={setIncludeWordHeadersFooters}
                   enableOcr={enableOcr}
                   setEnableOcr={setEnableOcr}
                   promptType={promptType}
@@ -888,6 +898,8 @@ export default function DatasetsPage() {
                   setContentParsing={setContentParsing}
                   enhanced={enhanced}
                   setEnhanced={setEnhanced}
+                  includeWordHeadersFooters={includeWordHeadersFooters}
+                  setIncludeWordHeadersFooters={setIncludeWordHeadersFooters}
                   enableOcr={enableOcr}
                   setEnableOcr={setEnableOcr}
                   promptType={promptType}

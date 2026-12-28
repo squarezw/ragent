@@ -67,6 +67,8 @@
   "promptCategoryPolicy": "政策",
   "promptCategoryOther": "其它",
   "promptCategoryDesc": "选择文档类型以获得更精准的分段效果",
+  "includeWordHeadersFooters": "保留 Word 页眉和页脚",
+  "wordHeadersFootersHint": "默认忽略页眉和页脚。仅对新上传或替换的 Word 文件生效，已有分段不变。",
   "ocrRecognition": "OCR 识别",
   "ocrRecognitionDesc": "识别图片中的文字内容",
   "createSuccess": "知识库创建成功！",

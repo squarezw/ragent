@@ -67,6 +67,8 @@
   "promptCategoryPolicy": "Policy",
   "promptCategoryOther": "Other",
   "promptCategoryDesc": "Select document type for better segmentation",
+  "includeWordHeadersFooters": "Include Word headers and footers",
+  "wordHeadersFootersHint": "Skipped by default. Applies to new or replaced Word files. Existing segments stay unchanged.",
   "ocrRecognition": "OCR Recognition",
   "ocrRecognitionDesc": "Recognize text in images",
   "createSuccess": "Knowledge base created.",
