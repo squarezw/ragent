@@ -1,5 +1,5 @@
 import { useWorkspace } from "@/app/components/WorkspaceProvider";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "@/lib/axios";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { appSelectionKey, chooseTenantApp } from "@/lib/tenantDefaultApp";
@@ -41,23 +41,18 @@ export function useAppDatasets() {
   const allDatasets = datasetState.key === key ? datasetState.items : emptyDatasets;
   const [selection, setSelection] = useState({ key: "", id: "" });
   const selectedAppId = selection.key === key ? selection.id : "";
-  const [selectedDatasetIds, setSelectedDatasetIds] = useState<string[]>([]);
-  const [appDatasetIds, setAppDatasetIds] = useState<string[]>([]);
-  const [optionalState, setOptionalState] = useState<{ key: string; ids: Set<string> }>({
-    key: "",
-    ids: new Set(),
-  });
-  const optionalDatasetSelections = useMemo(
-    () => (optionalState.key === key ? optionalState.ids : new Set<string>()),
-    [optionalState, key]
-  );
-  const previousAppIdRef = useRef("");
+  // null follows the employee; an explicit empty array means no knowledge search.
+  const [override, setOverride] = useState<{ key: string; ids: string[] | null } | null>(null);
+  const [session, setSession] = useState<string | null>(null);
+  const selectionKey = (id: string | null) => JSON.stringify([key, selectedAppId, id]);
+  const viewKey = selectionKey(session);
 
   useEffect(() => {
     let active = true;
     setAppState({ key: "", items: [] });
     setSelection({ key: "", id: "" });
-    previousAppIdRef.current = "";
+    setOverride(null);
+    setSession(null);
     if (!key) {
       setAppsLoading(false);
       return;
@@ -68,10 +63,12 @@ export function useAppDatasets() {
         const response = await axios.get("/api/apps/simple");
         if (!active) return;
         const items: App[] = response.data.items || [];
-        const id = chooseTenantApp(items, localStorage.getItem(key), operationTenantId);
+        const previous = localStorage.getItem(key);
+        const id = chooseTenantApp(items, previous, operationTenantId);
+        if (previous && previous !== id) localStorage.removeItem(optionalKey);
         setAppState({ key, items });
         setSelection({ key, id });
-        previousAppIdRef.current = id;
+
         if (id) localStorage.setItem(key, id);
         else localStorage.removeItem(key);
       } catch (error) {
@@ -87,12 +84,12 @@ export function useAppDatasets() {
     return () => {
       active = false;
     };
-  }, [key, user?.tenant_id]);
+  }, [key, operationTenantId, optionalKey]);
 
   useEffect(() => {
     let active = true;
     setDatasetState({ key: "", items: [] });
-    setOptionalState({ key: "", ids: new Set() });
+
     if (!key) return;
     const load = async () => {
       try {
@@ -100,23 +97,10 @@ export function useAppDatasets() {
         if (!active) return;
         const items: Dataset[] = response.data || [];
         setDatasetState({ key, items });
-        let saved: unknown = [];
-        try {
-          saved = JSON.parse(localStorage.getItem(optionalKey) || "[]");
-        } catch {
-          /* Ignore corrupt hints. */
-        }
-        const ids = new Set<string>(
-          Array.isArray(saved)
-            ? saved.filter((id) => typeof id === "string" && items.some((ds) => ds.id === id))
-            : []
-        );
-        setOptionalState({ key, ids });
       } catch (error) {
         if (active) {
           console.error("Load datasets failed:", error);
           setDatasetState({ key, items: [] });
-          setOptionalState({ key, ids: new Set() });
         }
       }
     };
@@ -124,93 +108,103 @@ export function useAppDatasets() {
     return () => {
       active = false;
     };
-  }, [key, optionalKey]);
+  }, [key]);
 
   // Selected app
   const selectedApp = apps.find((app) => app.id.toString() === selectedAppId);
 
-  // App datasets
-  const appDatasets = useMemo(() => {
-    if (!selectedApp) return [];
-    return selectedApp.dataset_ids
-      .map((id) => allDatasets.find((ds) => ds.id === id))
-      .filter((ds): ds is Dataset => ds !== undefined);
-  }, [selectedApp, allDatasets]);
-
-  // Update app dataset IDs when app changes
-  useEffect(() => {
-    if (selectedApp && appDatasets.length > 0) {
-      setAppDatasetIds(appDatasets.map((ds) => ds.id));
-    } else {
-      setAppDatasetIds([]);
+  const catalog = useMemo(() => new Map(allDatasets.map((ds) => [ds.id, ds])), [allDatasets]);
+  const defaults = useMemo(
+    () => new Set((selectedApp?.dataset_ids ?? []).filter((id) => catalog.has(id))),
+    [selectedApp, catalog]
+  );
+  const fixedBindings =
+    selectedApp?.visibility === "public" &&
+    selectedApp.status === "published" &&
+    (selectedApp.dataset_ids?.length ?? 0) > 0;
+  const available = useMemo(
+    () => (fixedBindings ? new Map([...catalog].filter(([id]) => defaults.has(id))) : catalog),
+    [catalog, defaults, fixedBindings]
+  );
+  const saved = useMemo(() => {
+    if (!key || selection.key !== key || datasetState.key !== key) return null;
+    try {
+      const raw = session ? sessionStorage.getItem(viewKey) : localStorage.getItem(optionalKey);
+      const ids: unknown = raw && JSON.parse(raw);
+      // The previous picker stored [] for "use defaults".
+      if (!Array.isArray(ids) || (!session && !ids.length)) return null;
+      const permitted = ids.filter(
+        (id): id is string => typeof id === "string" && available.has(id)
+      );
+      return !session && !permitted.length ? null : permitted;
+    } catch {
+      return null;
     }
-  }, [selectedApp, appDatasets]);
-
-  // Effective app dataset IDs
-  const effectiveAppDatasetIds = useMemo(() => {
-    if (optionalDatasetSelections.size > 0) {
-      return [];
+  }, [key, session, viewKey, optionalKey, selection.key, datasetState.key, available]);
+  const manual = override?.key === viewKey ? override.ids : saved;
+  const selectedDatasetIds = useMemo(
+    () => [...new Set(manual ?? defaults)].filter((id) => available.has(id)),
+    [manual, defaults, available]
+  );
+  const selectedDatasets = useMemo(
+    () => selectedDatasetIds.map((id) => available.get(id)!),
+    [selectedDatasetIds, available]
+  );
+  function updateSelection(ids: string[] | null, target = session) {
+    if (!key) return;
+    const targetKey = selectionKey(target);
+    setOverride({ key: targetKey, ids });
+    try {
+      localStorage.removeItem(optionalKey);
+      if (target) {
+        if (ids === null) sessionStorage.removeItem(targetKey);
+        else sessionStorage.setItem(targetKey, JSON.stringify(ids));
+      }
+    } catch {
+      // Keep the in-memory selection even if browser storage is disabled.
     }
-    return appDatasetIds;
-  }, [appDatasetIds, optionalDatasetSelections]);
-
-  // Combined selected dataset IDs
-  useEffect(() => {
-    const combined = [
-      ...new Set([...effectiveAppDatasetIds, ...Array.from(optionalDatasetSelections)]),
-    ];
-    setSelectedDatasetIds(combined);
-  }, [effectiveAppDatasetIds, optionalDatasetSelections]);
-
-  // Selection hints are scoped by user and tenant; the authorized app list is the only source.
+  }
+  function setDatasetSession(id: string | null, carry = false) {
+    if (carry && id && manual !== null) updateSelection(selectedDatasetIds, id);
+    else if (id !== session || !id) setOverride(null);
+    setSession(id);
+  }
   const handleAppSelect = useCallback(
     (appId: string) => {
       if (!key || (appId && !apps.some((app) => String(app.id) === appId))) return;
-      if (appId !== previousAppIdRef.current && appId !== "") {
-        setOptionalState({ key, ids: new Set() });
-        localStorage.setItem(optionalKey, "[]");
+      if (appId !== selectedAppId) {
+        setOverride(null);
+        localStorage.removeItem(optionalKey);
       }
-      previousAppIdRef.current = appId;
       setSelection({ key, id: appId });
       if (appId) localStorage.setItem(key, appId);
       else localStorage.removeItem(key);
     },
-    [key, optionalKey, apps]
+    [key, optionalKey, apps, selectedAppId]
   );
-
-  // Clear all manually picked datasets (app-bound defaults are untouched)
-  const handleClearDatasets = useCallback(() => {
-    if (!key) return;
-    setOptionalState({ key, ids: new Set() });
-    localStorage.setItem(optionalKey, "[]");
-  }, [key, optionalKey]);
-
-  // Handle dataset toggle
-  const handleDatasetToggle = useCallback(
-    (datasetId: string) => {
-      if (!key || !allDatasets.some((ds) => ds.id === datasetId)) return;
-      setOptionalState((prev) => {
-        const ids = new Set(prev.key === key ? prev.ids : []);
-        if (ids.has(datasetId)) ids.delete(datasetId);
-        else ids.add(datasetId);
-        localStorage.setItem(optionalKey, JSON.stringify([...ids]));
-        return { key, ids };
-      });
-    },
-    [key, optionalKey, allDatasets]
-  );
+  function handleDatasetToggle(id: string) {
+    if (!available.has(id)) return;
+    const ids = new Set(selectedDatasetIds);
+    if (ids.has(id)) ids.delete(id);
+    else ids.add(id);
+    updateSelection([...ids]);
+  }
 
   return {
     apps,
     appsLoading,
     selectedAppId,
-    selectedDatasetIds: selection.key === key && datasetState.key === key ? selectedDatasetIds : [],
-    appDatasets,
-    appDatasetIds: selection.key === key && datasetState.key === key ? appDatasetIds : [],
-    optionalDatasetSelections,
+    selectedDatasetIds,
+    selectedDatasets,
+    datasetOverride: manual === null ? undefined : selectedDatasetIds,
+    defaultDatasetIds: defaults,
+    availableDatasets: available,
+    datasetsReady: !!key && datasetState.key === key && selection.key === key,
+    setDatasetSession,
     handleAppSelect,
     handleDatasetToggle,
-    handleClearDatasets,
+    handleClearDatasets: () => updateSelection([]),
+    handleRestoreDatasets: () => updateSelection(null),
     operationTenantId,
   };
 }

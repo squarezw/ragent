@@ -23,7 +23,6 @@ import { normalizeTurnUsage } from "@/types/token-usage";
 import { useWorkspace } from "@/app/components/WorkspaceProvider";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useChatSession } from "@/hooks/useChatSession";
-import { useDatasets } from "@/hooks/useDatasets";
 import { useOrganization } from "@/hooks/useOrganization";
 import { useVoiceRecorder } from "@/hooks/useVoiceRecorder";
 import { useVoiceConversation } from "@/hooks/useVoiceConversation";
@@ -132,7 +131,6 @@ export default function ChatPage() {
   const restoreEntry = useRef("");
   const pendingRestoredApp = useRef<string | null>(null);
 
-  const { datasets } = useDatasets();
   const { organizedDatasets, loading: orgLoading } = useOrganization();
   const { segments, segmentsLoading, fetchSegments, resetSegments } = useChatSegments();
 
@@ -153,7 +151,8 @@ export default function ChatPage() {
     saveTabValue(draftKey(selectedSession.current), value);
     displayDraft(value);
   }
-  function selectView(session: string | null) {
+  function selectView(session: string | null, carry = false) {
+    setDatasetSession(session, carry);
     selectedSession.current = session;
     saveTabValue(scope, session ?? "new");
     displayDraft(getTabValue(draftKey(session)) ?? "");
@@ -210,9 +209,13 @@ export default function ChatPage() {
     appsLoading,
     selectedAppId,
     selectedDatasetIds,
-    appDatasets,
-    appDatasetIds,
-    optionalDatasetSelections,
+    selectedDatasets,
+    defaultDatasetIds,
+    availableDatasets,
+    datasetOverride,
+    datasetsReady,
+    setDatasetSession,
+    handleRestoreDatasets,
     handleAppSelect,
     handleDatasetToggle,
     handleClearDatasets,
@@ -352,29 +355,6 @@ export default function ChatPage() {
     },
   });
 
-  // Initialize default dataset selection
-  const hasInitializedDatasets = useRef(false);
-  useEffect(() => {
-    if (datasets.length > 0 && !hasInitializedDatasets.current) {
-      hasInitializedDatasets.current = true;
-
-      const savedDatasetIds = localStorage.getItem("selectedDatasetIds");
-      if (savedDatasetIds) {
-        try {
-          const ids = JSON.parse(savedDatasetIds);
-          if (Array.isArray(ids) && ids.length > 0) {
-            const validIds = ids.filter((id) => datasets.find((d) => d.id === id));
-            if (validIds.length > 0) {
-              return;
-            }
-          }
-        } catch (e) {
-          console.error("Failed to parse saved dataset IDs:", e);
-        }
-      }
-    }
-  }, [datasets]);
-
   useEffect(() => {
     focusInput();
     return () => {
@@ -434,7 +414,7 @@ export default function ChatPage() {
         runRef.current = next;
         if (selectedSession.current !== next.session_id) {
           if (!selectedSession.current) moveNewDraft(next.session_id);
-          selectView(next.session_id);
+          selectView(next.session_id, !selectedSession.current);
           window.history.replaceState({ ragentChatScope: scope }, "", currentViewUrl(next.session_id));
         }
         if (!previous || terminalRun(previous.status) !== terminalRun(next.status)) {
@@ -557,11 +537,10 @@ export default function ChatPage() {
       ...(heard ? { previous_voice_turn: heard } : {}),
       attachments: uploaded.length ? uploaded : undefined,
     };
-    const datasets = selectedAppId ? appDatasetIds : selectedDatasetIds;
-    if (selectedAppId) {
-      params.app_id = Number(selectedAppId);
-      params.datasetId = optionalDatasetSelections.size ? Array.from(optionalDatasetSelections) : undefined;
-    } else if (selectedDatasetIds.length) params.datasetId = selectedDatasetIds;
+    const datasets = selectedDatasetIds;
+    if (selectedAppId) params.app_id = Number(selectedAppId);
+    // Keep the key present for useChatRun. JSON omits undefined, but preserves [].
+    params.datasetId = datasetOverride;
     const submission = retry ?? {
       id: crypto.randomUUID(), scope, session: selectedSession.current, question, attachments: uploaded,
       datasets, params,
@@ -891,15 +870,17 @@ export default function ChatPage() {
     apps,
     appsLoading,
     selectedAppId,
-    appDatasets,
-    optionalDatasetSelections,
-    selectedDatasetIds,
+    selectedDatasets,
+    defaultDatasetIds,
+    availableDatasets,
+    hasOverride: datasetOverride !== undefined,
+    onRestoreDatasets: handleRestoreDatasets,
     onAppSelect: handleAppSelect,
     onDatasetToggle: handleDatasetToggle,
     onClearDatasets: handleClearDatasets,
     currentTenantId: operationTenantId,
     organizedDatasets,
-    orgLoading,
+    orgLoading: orgLoading || !datasetsReady,
     voiceStatus,
     voiceLevel,
     voiceSecondsElapsed,

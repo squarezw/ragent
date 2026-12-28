@@ -248,3 +248,23 @@ test("browser planning and result requests preserve the same chat identity throu
   assert.equal(bodies[1].browser_result, "Verified browser result");
   assert.equal(workspaceRoutePolicy("/api/chat/attachments/ocr"), "covered");
 });
+
+test("turn admission preserves default, disabled and manual knowledge search", async () => {
+  for (const datasetId of [undefined, [], ["a"]]) {
+    const bodies: Record<string, unknown>[] = [];
+    const proxy = load(async (_url, options) => {
+      bodies.push(JSON.parse(String(options?.body)));
+      return new Response(JSON.stringify({ run_id: "r1" }));
+    });
+    await proxy.proxyChatTurn(
+      request({
+        method: "POST",
+        body: { question: "test", client_request_id: "stable", app_id: 1, datasetId },
+      }),
+      response(),
+      "start"
+    );
+    assert.equal(bodies.length, 1);
+    assert.deepEqual(bodies[0].dataset_id, datasetId);
+  }
+});

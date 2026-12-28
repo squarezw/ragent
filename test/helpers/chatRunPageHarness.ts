@@ -201,8 +201,8 @@ export function mount(
         apps: catalog,
         selectedAppId: "7",
         selectedDatasetIds: [],
-        appDatasetIds: [],
-        optionalDatasetSelections: new Set(),
+        setDatasetSession: no,
+        datasetOverride: undefined,
         handleAppSelect: (id: string) => {
           if (catalog.some((app) => String(app.id) === id)) calls.apps.push(id);
         },

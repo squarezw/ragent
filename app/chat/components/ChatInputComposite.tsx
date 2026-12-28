@@ -56,9 +56,11 @@ interface ChatInputCompositeProps {
   apps: App[];
   appsLoading: boolean;
   selectedAppId: string;
-  appDatasets: Dataset[];
-  optionalDatasetSelections: Set<string>;
-  selectedDatasetIds: string[];
+  selectedDatasets: Dataset[];
+  defaultDatasetIds: Set<string>;
+  availableDatasets: Map<string, Dataset>;
+  hasOverride: boolean;
+  onRestoreDatasets: () => void;
   onAppSelect: (appId: string) => void;
   onDatasetToggle: (datasetId: string) => void;
   onClearDatasets?: () => void;
@@ -112,9 +114,11 @@ export default function ChatInputComposite({
   apps,
   appsLoading,
   selectedAppId,
-  appDatasets,
-  optionalDatasetSelections,
-  selectedDatasetIds,
+  selectedDatasets,
+  defaultDatasetIds,
+  availableDatasets,
+  hasOverride,
+  onRestoreDatasets,
   onAppSelect,
   onDatasetToggle,
   onClearDatasets,
@@ -337,9 +341,11 @@ export default function ChatInputComposite({
             apps={apps}
             appsLoading={appsLoading}
             selectedAppId={selectedAppId}
-            appDatasets={appDatasets}
-            optionalDatasetSelections={optionalDatasetSelections}
-            selectedDatasetIds={selectedDatasetIds}
+            selectedDatasets={selectedDatasets}
+            defaultDatasetIds={defaultDatasetIds}
+            availableDatasets={availableDatasets}
+            hasOverride={hasOverride}
+            onRestoreDatasets={onRestoreDatasets}
             onAppSelect={onAppSelect}
             onDatasetToggle={onDatasetToggle}
             onClearDatasets={onClearDatasets}
