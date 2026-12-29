@@ -49,6 +49,7 @@ const DEFAULT_DATASET_CONFIG = {
   enhanced: false,
   enableOcr: false,
   includeWordHeadersFooters: false,
+  includePdfHeadersFooters: false,
   promptType: "3",
   vectorWeight: 0.6,
   textWeight: 0.4,
@@ -191,6 +192,9 @@ export default function DatasetsPage() {
   const [includeWordHeadersFooters, setIncludeWordHeadersFooters] = useState(
     DEFAULT_DATASET_CONFIG.includeWordHeadersFooters
   );
+  const [includePdfHeadersFooters, setIncludePdfHeadersFooters] = useState(
+    DEFAULT_DATASET_CONFIG.includePdfHeadersFooters
+  );
   const [enableOcr, setEnableOcr] = useState(DEFAULT_DATASET_CONFIG.enableOcr);
   const [promptType, setPromptType] = useState(DEFAULT_DATASET_CONFIG.promptType);
   const [vectorWeight, setVectorWeight] = useState(DEFAULT_DATASET_CONFIG.vectorWeight);
@@ -266,6 +270,7 @@ export default function DatasetsPage() {
     setContentParsing(DEFAULT_DATASET_CONFIG.contentParsing);
     setEnhanced(DEFAULT_DATASET_CONFIG.enhanced);
     setIncludeWordHeadersFooters(DEFAULT_DATASET_CONFIG.includeWordHeadersFooters);
+    setIncludePdfHeadersFooters(DEFAULT_DATASET_CONFIG.includePdfHeadersFooters);
     setEnableOcr(DEFAULT_DATASET_CONFIG.enableOcr);
     setPromptType(DEFAULT_DATASET_CONFIG.promptType);
     setVectorWeight(DEFAULT_DATASET_CONFIG.vectorWeight);
@@ -332,6 +337,7 @@ export default function DatasetsPage() {
         enhanced,
         enableOcr,
         includeWordHeadersFooters,
+        includePdfHeadersFooters,
         vectorWeight,
         textWeight,
         rerankService,
@@ -403,6 +409,7 @@ export default function DatasetsPage() {
         enhanced,
         enableOcr,
         includeWordHeadersFooters,
+        includePdfHeadersFooters,
         vectorWeight,
         textWeight,
         rerankService,
@@ -470,6 +477,7 @@ export default function DatasetsPage() {
     setContentParsing(s.contentParsing || DEFAULT_DATASET_CONFIG.contentParsing);
     setEnhanced(s.enhanced || DEFAULT_DATASET_CONFIG.enhanced);
     setIncludeWordHeadersFooters(s.includeWordHeadersFooters === true);
+    setIncludePdfHeadersFooters(s.includePdfHeadersFooters === true);
     setEnableOcr(s.enableOcr || DEFAULT_DATASET_CONFIG.enableOcr);
     setPromptType(s.promptType || DEFAULT_DATASET_CONFIG.promptType);
     setRerankService(s.rerankService || DEFAULT_DATASET_CONFIG.rerankService);
@@ -771,6 +779,8 @@ export default function DatasetsPage() {
                   setEnhanced={setEnhanced}
                   includeWordHeadersFooters={includeWordHeadersFooters}
                   setIncludeWordHeadersFooters={setIncludeWordHeadersFooters}
+                  includePdfHeadersFooters={includePdfHeadersFooters}
+                  setIncludePdfHeadersFooters={setIncludePdfHeadersFooters}
                   enableOcr={enableOcr}
                   setEnableOcr={setEnableOcr}
                   promptType={promptType}
@@ -900,6 +910,8 @@ export default function DatasetsPage() {
                   setEnhanced={setEnhanced}
                   includeWordHeadersFooters={includeWordHeadersFooters}
                   setIncludeWordHeadersFooters={setIncludeWordHeadersFooters}
+                  includePdfHeadersFooters={includePdfHeadersFooters}
+                  setIncludePdfHeadersFooters={setIncludePdfHeadersFooters}
                   enableOcr={enableOcr}
                   setEnableOcr={setEnableOcr}
                   promptType={promptType}

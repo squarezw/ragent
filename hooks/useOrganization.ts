@@ -45,6 +45,7 @@ export interface DatasetWithOrg {
     segmentModel?: string;
     contentParsing?: string;
     includeWordHeadersFooters?: boolean;
+    includePdfHeadersFooters?: boolean;
     enhanced?: boolean;
     promptType?: string;
     vectorWeight?: number;

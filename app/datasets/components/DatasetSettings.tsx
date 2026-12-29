@@ -39,6 +39,8 @@ interface DatasetSettingsProps {
   setEnhanced: (enhanced: boolean) => void;
   includeWordHeadersFooters: boolean;
   setIncludeWordHeadersFooters: (include: boolean) => void;
+  includePdfHeadersFooters: boolean;
+  setIncludePdfHeadersFooters: (include: boolean) => void;
   enableOcr: boolean;
   setEnableOcr: (enableOcr: boolean) => void;
   promptType: string;
@@ -80,6 +82,8 @@ export default function DatasetSettings({
   setEnhanced,
   includeWordHeadersFooters,
   setIncludeWordHeadersFooters,
+  includePdfHeadersFooters,
+  setIncludePdfHeadersFooters,
   enableOcr,
   setEnableOcr,
   promptType,
@@ -336,22 +340,34 @@ export default function DatasetSettings({
               </div>
             </div>
 
-            <div>
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="includeWordHeadersFooters"
-                  checked={includeWordHeadersFooters}
-                  onCheckedChange={(checked) => setIncludeWordHeadersFooters(checked === true)}
-                  aria-describedby="wordHeadersFootersHint"
-                  disabled={disabled}
-                />
-                <Label htmlFor="includeWordHeadersFooters" className="text-sm font-medium">
-                  {t("includeWordHeadersFooters")}
-                </Label>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="includeWordHeadersFooters"
+                    checked={includeWordHeadersFooters}
+                    onCheckedChange={(checked) => setIncludeWordHeadersFooters(checked === true)}
+                    disabled={disabled}
+                  />
+                  <Label htmlFor="includeWordHeadersFooters" className="text-sm font-medium">
+                    {t("includeWordHeadersFooters")}
+                  </Label>
+                </div>
               </div>
-              <p id="wordHeadersFootersHint" className="ml-6 mt-1 text-xs text-muted-foreground">
-                {t("wordHeadersFootersHint")}
-              </p>
+
+              <div>
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="includePdfHeadersFooters"
+                    checked={includePdfHeadersFooters}
+                    onCheckedChange={(checked) => setIncludePdfHeadersFooters(checked === true)}
+                    disabled={disabled}
+                  />
+                  <Label htmlFor="includePdfHeadersFooters" className="text-sm font-medium">
+                    {t("includePdfHeadersFooters")}
+                  </Label>
+                </div>
+              </div>
             </div>
 
             {/* 权重设置 */}

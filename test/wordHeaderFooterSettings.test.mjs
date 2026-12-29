@@ -77,3 +77,31 @@ test("editing a library restores only a boolean opt-in and persists disabling it
   await state.handleUpdate();
   assert.deepEqual(saved, [true, false]);
 });
+
+test("PDF preservation is opt-in, independent of Word, and resets across libraries", async () => {
+  const state = form();
+  const saved = [];
+  state.createDataset = ({ settings }) => {
+    saved.push([settings.includePdfHeadersFooters, settings.includeWordHeadersFooters]);
+  };
+  state.updateDataset = (_, data) => state.createDataset(data);
+  state.resetToDefaults();
+  state.setDatasetName("PDF");
+  await state.handleCreate();
+  state.setIncludePdfHeadersFooters(true);
+  await state.handleCreate();
+  state.resetToDefaults();
+  assert.equal(state.includePdfHeadersFooters, false);
+  for (const value of [true, false, "true", 1, undefined, true]) {
+    state.loadDatasetSettings({
+      name: "Mixed",
+      settings: { includePdfHeadersFooters: value, includeWordHeadersFooters: true },
+    });
+    assert.equal(state.includePdfHeadersFooters, value === true);
+    assert.equal(state.includeWordHeadersFooters, true);
+  }
+  await state.handleUpdate();
+  state.setIncludePdfHeadersFooters(false);
+  await state.handleUpdate();
+  assert.deepEqual(saved, [[false, false], [true, false], [true, true], [false, true]]);
+});
