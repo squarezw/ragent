@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import useSWR from "swr";
 
 export interface FileItem {
+  has_manual_edits?: boolean;
   id: string;
   originalname: string;
   mimetype: string;
@@ -191,7 +192,7 @@ export const useFileManagement = (params: FileListParams) => {
         if (!currentData) return currentData;
 
         const updatedFiles = currentData.files.map((file: FileItem) =>
-          file.id === fileId ? { ...file, status: fileData.status } : file
+          file.id === fileId ? { ...file, status: fileData.status, has_manual_edits: fileData.has_manual_edits ?? file.has_manual_edits } : file
         );
 
         // 更新未分段文件数量

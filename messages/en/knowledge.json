@@ -1,4 +1,13 @@
 {
+  "reviewTitle": "Reprocess {count} file(s)",
+  "reviewSelection": "Select files on this page that are not being processed.",
+  "reparseDescription": "Reparse originals with current settings and replace segments on success. Some past citations may stop working. Missing originals or failed parsing will leave existing segments intact.",
+  "keepSegments": "Keep existing segments and only rebuild vectors",
+  "keepDescription": "Reuse existing text without applying new parsing settings.",
+  "manualWarning": "These {count} file(s) contain manual edits or have unknown edit history. Reparsing will overwrite edits.",
+  "confirmOverwrite": "Overwrite manual edits for the files listed above",
+  "vectorOnly": "Rebuild vectors only",
+  "reparseAction": "Reparse and split",
   "title": "Knowledge Files",
   "description": "Manage and view knowledge base files",
   "uploadFile": "Upload File",

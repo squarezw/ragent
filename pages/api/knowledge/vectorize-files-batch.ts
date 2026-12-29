@@ -1,3 +1,4 @@
+import { reparseFlags } from "@/lib/knowledgeReprocess";
 import { workspaceHeaders } from "@/lib/workspaceTenant";
 import { withKnowledgeWorkspace } from "@/lib/workspaceKnowledge";
 import { NextApiRequest, NextApiResponse } from "next";
@@ -110,7 +111,8 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     // 调用微服务后端进行批量向量化
     const requestBody = {
       file_ids: file_ids,
-      force: force || false, // 传递强制重新分段参数
+      force: force || false,
+      ...reparseFlags(req.body),
     };
 
     const response = await axios.post(`${EXTERNAL_API_BASE_URL}/api/v1/files/embed`, requestBody, {
@@ -138,6 +140,9 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
         error: "Vectorization request timed out",
         message: "The service may be overloaded.",
       });
+    } else if (req.body.reparse === true && [400, 403, 404, 409, 422].includes(error.response?.status)
+        && typeof error.response.data?.detail === "string") {
+      return res.status(error.response.status).json({ error: error.response.data.detail });
     } else if (error.response?.status) {
       return res.status(error.response.status).json({
         error: "Vectorization service error",

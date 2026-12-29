@@ -50,9 +50,21 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
 
       // 更新分段内容
       const updateRes = await client.query(
-        "UPDATE knowledge_segments SET segment_text = $1, status = $2 WHERE id = $3 RETURNING *",
-        [segment_text, "pending", segment_id]
+        `WITH editable AS (
+           SELECT id FROM knowledge_files WHERE id = $4 AND status IS DISTINCT FROM 'processing' FOR UPDATE
+         ), edited AS (
+           UPDATE knowledge_segments s SET segment_text = $1, status = $2
+           FROM editable f WHERE s.id = $3 AND s.file_id = f.id RETURNING s.*
+         ), marked AS (
+           UPDATE knowledge_files SET has_manual_edits = TRUE, updated_at = NOW()
+           WHERE id IN (SELECT file_id FROM edited) RETURNING id
+         )
+         SELECT e.* FROM edited e JOIN marked m ON m.id = e.file_id`,
+        [segment_text, "pending", segment_id, segment.file_id]
       );
+      if (!updateRes.rowCount) {
+        return res.status(409).json({ error: "文件正在处理或分段已更新，请刷新后重试" });
+      }
 
       // 自动触发向量化
       try {

@@ -1,4 +1,5 @@
 "use client";
+import { useChatSegments } from "@/hooks/useChatSegments";
 import { SessionToolSummary } from "./SessionToolSummary";
 import type { SessionToolUsage } from "@/lib/sessionToolUsage";
 import { useWorkspace } from "@/app/components/WorkspaceProvider";
@@ -190,10 +191,7 @@ export default function ChatSessionsPage() {
   const [loading, setLoading] = useState(true);
   const [selectedSession, setSelectedSession] = useState<SessionWithDetails | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [segments, setSegments] = useState<{ [key: number]: any[] }>({});
-  const [segmentsLoading, setSegmentsLoading] = useState<{
-    [key: number]: boolean;
-  }>({});
+  const { segments, segmentsLoading, fetchSegments, resetSegments } = useChatSegments();
   const [referencesDialogOpen, setReferencesDialogOpen] = useState(false);
   const [currentDetailIndex, setCurrentDetailIndex] = useState<number>(-1);
   const [previewFile, setPreviewFile] = useState<any>(null);
@@ -265,6 +263,7 @@ export default function ChatSessionsPage() {
     setDetailLoading(true);
     try {
       const response = await axios.get(`/api/chat/sessions/${sessionId}/details`);
+      resetSegments();
       setSelectedSession(response.data);
     } catch (error) {
       console.error("Error fetching session details:", error);
@@ -342,26 +341,6 @@ export default function ChatSessionsPage() {
       return <FileText className="w-4 h-4 text-info" />;
     }
   }
-
-  // 获取segments数据
-  const fetchSegments = async (segmentIds: number[], detailIndex: number) => {
-    if (!segmentIds || segmentIds.length === 0) return;
-
-    setSegmentsLoading((prev) => ({ ...prev, [detailIndex]: true }));
-    try {
-      const response = await axios.post("/api/knowledge/segments/by-ids", {
-        segment_ids: segmentIds,
-      });
-      setSegments((prev) => ({
-        ...prev,
-        [detailIndex]: response.data.segments,
-      }));
-    } catch (error) {
-      console.error("Error fetching segments:", error);
-    } finally {
-      setSegmentsLoading((prev) => ({ ...prev, [detailIndex]: false }));
-    }
-  };
 
   // 打开引用弹窗
   const openReferencesDialog = async (detailIndex: number, segmentIds: number[]) => {
@@ -1157,7 +1136,7 @@ export default function ChatSessionsPage() {
               </RadixDialog.Close>
             </div>
             <div className="flex-1 overflow-y-auto p-6">
-              {currentDetailIndex >= 0 && segments[currentDetailIndex] ? (
+              {currentDetailIndex >= 0 && segments[currentDetailIndex]?.length ? (
                 segments[currentDetailIndex].map((segment, index) => {
                   const similarity =
                     selectedSession?.details[currentDetailIndex]?.segmentSimilarities?.[index];
@@ -1203,7 +1182,7 @@ export default function ChatSessionsPage() {
                 </div>
               ) : (
                 <div className="flex items-center justify-center py-8 text-muted-foreground">
-                  {t("noReferenceContent")}
+                  {segments[currentDetailIndex]?.length === 0 ? t("referencesUnavailable") : t("noReferenceContent")}
                 </div>
               )}
             </div>

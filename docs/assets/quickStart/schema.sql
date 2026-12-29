@@ -1712,7 +1712,8 @@ CREATE TABLE public.knowledge_files (
     updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
     dataset_id uuid,
     object_key character varying(500),
-    summary text
+    summary text,
+    has_manual_edits boolean DEFAULT false NOT NULL
 );
 
 

@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import axios from "@/lib/axios";
+import { planReprocessing } from "@/lib/knowledgeReprocess";
 import { SEGMENT_ALL_BATCH_SIZE } from "@/lib/knowledgeVectorizationConfig";
 // Hooks
 import { FileItem, useFileManagement } from "@/hooks/useFileManagement";
@@ -285,38 +286,40 @@ export default function KnowledgePage() {
     [deleteFile, t]
   );
 
-  const handleVectorizeFile = useCallback(
-    async (fileId: string) => {
-      const file = fileList.find((f: FileItem) => f.id === fileId);
-      if (!file) return;
+  const [review, setReview] = useState<{ files: FileItem[]; batch: boolean } | null>(null);
+  const [keepSegments, setKeepSegments] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  useEffect(() => setReview(null), [datasetId]);
 
-      const success = await startVectorization(fileId, file.status);
-      if (success) {
-        // 不需要刷新整个页面，轮询会自动更新文件状态
-        // 文件状态更新会通过 handleFileStatusChange 回调自动处理
+  const reviewFiles = (files: FileItem[], batch: boolean) => {
+    if (!files.length || (batch && files.length !== selectedFileIds.size) ||
+        files.some(file => file.status === "processing")) {
+      toast.info(t("reviewSelection"));
+      return;
+    }
+    setKeepSegments(!canReplace);
+    setConfirmed(false);
+    setReview({ files, batch });
+  };
+  const handleVectorizeFile = (id: string) =>
+    reviewFiles(fileList.filter((file: FileItem) => file.id === id), false);
+  const handleBatchVectorize = () =>
+    reviewFiles(fileList.filter((file: FileItem) => selectedFileIds.has(file.id)), true);
+
+  const protectedFiles = review?.files.filter(file => file.has_manual_edits !== false) ?? [];
+  const submitReview = async () => {
+    if (!review || (!keepSegments && protectedFiles.length && !confirmed)) return;
+    setReview(null);
+    for (const { files, options } of planReprocessing(review.files, keepSegments, confirmed)) {
+      if (review.batch) {
+        await startBatchVectorization(files.map(file => file.id),
+          Object.fromEntries(files.map(file => [file.id, file.status])), options);
+      } else {
+        await startVectorization(files[0].id, files[0].status, options);
       }
-    },
-    [startVectorization, fileList]
-  );
-
-  // 批量操作处理
-  const handleBatchVectorize = useCallback(async () => {
-    if (selectedFileIds.size === 0) return;
-
-    const selectedFiles = fileList.filter((file: FileItem) => selectedFileIds.has(file.id));
-    const fileStatusMap = selectedFiles.reduce(
-      (acc: { [fileId: string]: string }, file: FileItem) => {
-        acc[file.id] = file.status;
-        return acc;
-      },
-      {}
-    );
-
-    await startBatchVectorization(Array.from(selectedFileIds), fileStatusMap);
-
-    // 不需要刷新整个页面，轮询会自动更新文件状态
-    // 文件状态更新会通过 handleFileStatusChange 回调自动处理
-  }, [selectedFileIds, fileList, startBatchVectorization]);
+    }
+    refreshFileList();
+  };
 
   const handleBatchDelete = useCallback(async () => {
     if (selectedFileIds.size === 0) return;
@@ -474,9 +477,9 @@ export default function KnowledgePage() {
   // 分段更新处理
   const handleUpdateSegment = useCallback(
     async (segmentId: number, segmentText: string) => {
-      await updateSegment(segmentId, segmentText);
+      if (await updateSegment(segmentId, segmentText)) refreshFileList();
     },
-    [updateSegment]
+    [updateSegment, refreshFileList]
   );
 
   // 预览文件处理
@@ -668,6 +671,39 @@ export default function KnowledgePage() {
         onOpenChange={setShowCrawlerDialog}
         datasetId={datasetId}
       />
+
+      <AlertDialog open={!!review} onOpenChange={open => { if (!open) setReview(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("reviewTitle", { count: review?.files.length ?? 0 })}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {keepSegments ? t("keepDescription") : t("reparseDescription")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={keepSegments} disabled={!canReplace} onChange={e => setKeepSegments(e.target.checked)} />
+            {t("keepSegments")}
+          </label>
+          {!keepSegments && protectedFiles.length > 0 && (
+            <div className="space-y-2 rounded-md bg-muted p-3 text-sm">
+              <p>{t("manualWarning", { count: protectedFiles.length })}</p>
+              <ul className="max-h-24 overflow-auto break-all">
+                {protectedFiles.map(file => <li key={file.id}>{file.originalname}</li>)}
+              </ul>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
+                {t("confirmOverwrite")}
+              </label>
+            </div>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("segmentAllCancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={submitReview} disabled={!keepSegments && protectedFiles.length > 0 && !confirmed}>
+              {keepSegments ? t("vectorOnly") : t("reparseAction")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={showSegmentAllConfirm} onOpenChange={setShowSegmentAllConfirm}>
         <AlertDialogContent>
