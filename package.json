@@ -81,6 +81,7 @@
     "rehype-raw": "^7.0.0",
     "rehype-sanitize": "^6.0.0",
     "remark-gfm": "^4.0.1",
+    "saxes": "6.0.0",
     "sonner": "^1.7.1",
     "swr": "^2.3.6",
     "tailwind-merge": "^2.5.5",
