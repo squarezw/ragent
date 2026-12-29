@@ -37,9 +37,12 @@ export const useChatSegments = () => {
       try {
         const res = await axios.post("/api/knowledge/segments/by-ids", {
           segment_ids: segmentIds,
+        }, {
+          suppressErrorToast: true,
+          validateStatus: status => status === 404 || status === 403 || (status >= 200 && status < 300),
         });
         if (view !== generation.current) return;
-        setSegments((prev) => ({ ...prev, [messageIndex]: res.data.segments }));
+        setSegments((prev) => ({ ...prev, [messageIndex]: res.status === 200 ? res.data.segments : [] }));
       } catch (error) {
         console.error("获取引用内容失败:", error);
       } finally {

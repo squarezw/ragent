@@ -228,7 +228,7 @@ export const FileList = ({
       </TableHeader>
       <TableBody>
         {files.map((file) => {
-          const isClicked = isFileClicked(file.id);
+          const isClicked = file.status === "processing" || isFileClicked(file.id);
           const progress = getFileProgress(file.id);
 
           return (

@@ -1,4 +1,13 @@
 {
+  "reviewTitle": "重新处理 {count} 个文件",
+  "reviewSelection": "请重新选择当前页中未在处理的文件。",
+  "reparseDescription": "将按当前知识库设置重新解析原文件，成功后替换原分段。历史回答中的部分引用可能失效。原文件缺失或重新解析失败时保留原分段。",
+  "keepSegments": "保留现有分段，仅重新向量化",
+  "keepDescription": "沿用现有分段内容，不应用新的解析设置。",
+  "manualWarning": "以下 {count} 个文件有人工修改或编辑历史不明确。重新解析会覆盖这些修改。",
+  "confirmOverwrite": "我确认覆盖上述文件的人工修改",
+  "vectorOnly": "仅重新向量化",
+  "reparseAction": "重新解析并分段",
   "title": "知识文件",
   "description": "管理和查看知识库文件",
   "uploadFile": "上传文件",

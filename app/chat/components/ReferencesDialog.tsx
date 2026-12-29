@@ -93,7 +93,7 @@ export default function ReferencesDialog({
             </Dialog.Close>
           </div>
           <div className="flex-1 overflow-y-auto p-6">
-            {currentMessageIndex >= 0 && segments[currentMessageIndex] ? (
+            {currentMessageIndex >= 0 && segments[currentMessageIndex]?.length ? (
               <div className="space-y-4">
                 {segments[currentMessageIndex].map((segment, index) => (
                   <Card key={segment.id} className="p-4 bg-muted/50">
@@ -130,7 +130,7 @@ export default function ReferencesDialog({
               </div>
             ) : (
               <div className="flex items-center justify-center py-8 text-muted-foreground">
-                {t("noReferences")}
+                {segments[currentMessageIndex]?.length === 0 ? t("referencesUnavailable") : t("noReferences")}
               </div>
             )}
           </div>

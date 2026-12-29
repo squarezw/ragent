@@ -28,6 +28,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
         kf.size,
         kf.upload_time,
         kf.status,
+        kf.has_manual_edits,
         u.username as uploader_name
        FROM knowledge_files kf
        LEFT JOIN users u ON kf.user_id = u.id
