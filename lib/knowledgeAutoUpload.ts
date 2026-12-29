@@ -1,8 +1,9 @@
+import { knowledgeProcessPdf } from "@/lib/knowledgeProcessPdf";
 import jwt from "jsonwebtoken";
 import axios from "axios";
 import pool from "@/lib/db";
 import { ossClient } from "@/lib/ossClient";
-import { getLatestVersion, ensureVersionPdf } from "@/lib/documentFileVersions";
+import { getLatestVersion } from "@/lib/documentFileVersions";
 import { stripDocxExtension } from "@/lib/mimeTypes";
 import { getTenantIdByCompanyCode, getDatasetIdByCompanyCode } from "@/lib/tenantMapping";
 import { getKbSync, putKbSync } from "@/lib/znKbSyncClient";
@@ -49,7 +50,10 @@ export async function uploadApprovedDocToKnowledgeBase(params: {
     throw new Error(`${tag} No file version found`);
   }
 
-  const pdfObjectKey = await ensureVersionPdf(documentId, version.version);
+  if (mapping && mapping.datasetId !== datasetId) {
+    throw new Error(`${tag} Existing file belongs to another dataset`);
+  }
+  const pdfObjectKey = await knowledgeProcessPdf(documentId, version, datasetId, mapping?.kbFileId);
   const { url: downloadUrl } = await ossClient.sign({
     objectKey: pdfObjectKey,
     expiresIn: 3600,

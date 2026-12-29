@@ -29,13 +29,24 @@ export async function convertDocxToPdf(opts: ConvertDocxToPdfOptions): Promise<B
 
   // 源 docx 本体：标题提取需要它，内容哈希顺便做 ConvertService 的 cacheKey
   //（内容寻址，同 key 撞旧缓存的问题不复存在）
+  const docx = await downloadDocx(sourceUrl, deadline);
+  return convertDownloadedDocx(sourceUrl, docx, deadline);
+}
+
+export async function downloadDocx(sourceUrl: string, deadline: number): Promise<Buffer> {
   const docxResp = await axios.get(sourceUrl, {
     responseType: "arraybuffer",
     timeout: remainingMs(deadline),
     maxContentLength: DOCX_MAX_BYTES,
     maxBodyLength: DOCX_MAX_BYTES,
   });
-  const docx = Buffer.from(docxResp.data);
+  return Buffer.from(docxResp.data);
+}
+
+// sourceUrl 必须指向同一份字节，确保转换缓存和书签与实际排版一致。
+export async function convertDownloadedDocx(
+  sourceUrl: string, docx: Buffer, deadline: number
+): Promise<Buffer> {
   const cacheKey = crypto.createHash("sha256").update(docx).digest("hex").slice(0, 40);
 
   const [pdf, headings] = await Promise.all([
@@ -46,7 +57,7 @@ export async function convertDocxToPdf(opts: ConvertDocxToPdfOptions): Promise<B
   if (headings.length === 0) {
     // 没用标题样式的文档本来就无章可跳，不算错误
     console.warn(
-      `[docx-pdf] no headings found in source docx (${sourceUrl}), returning PDF without outline`
+      `[docx-pdf] no headings found in source docx, returning PDF without outline`
     );
     return pdf;
   }
