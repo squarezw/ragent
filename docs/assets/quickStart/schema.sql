@@ -5348,3 +5348,18 @@ CREATE TABLE IF NOT EXISTS public.skill_category_catalog (
     id integer PRIMARY KEY CHECK (id = 1),
     catalog json NOT NULL
 );
+
+-- Older installations may predate tenant_workspace.sql.
+ALTER TABLE public.skill_runs ADD COLUMN IF NOT EXISTS operation_tenant_id integer REFERENCES public.tenant(id);
+
+CREATE TABLE IF NOT EXISTS public.skill_favorites (
+    user_id integer NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    operation_tenant_id integer NOT NULL,
+    skill_id integer NOT NULL REFERENCES public.skills(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, operation_tenant_id, skill_id)
+);
+CREATE INDEX IF NOT EXISTS idx_skill_favorites_skill ON public.skill_favorites (skill_id);
+CREATE INDEX IF NOT EXISTS idx_app_skills_skill_app ON public.app_skills (skill_id, app_id);
+CREATE INDEX IF NOT EXISTS idx_skill_runs_workspace_skill_time
+    ON public.skill_runs (COALESCE(operation_tenant_id, tenant_id), skill_id, started_at)
+    WHERE skill_id IS NOT NULL AND kind IN ('load', 'execute');

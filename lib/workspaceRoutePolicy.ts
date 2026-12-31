@@ -20,6 +20,8 @@ export const workspaceProxyRoutes = [
   "/api/v1/skills/[id]/package-replacement",
   "/api/v1/skills/[id]/publish",
   "/api/v1/skills/[id]/diff",
+  "/api/v1/skills/[id]/insights",
+  "/api/v1/skills/[id]/favorite",
   "/api/v1/skills/[id]/git-sync",
   "/api/v1/skills/[id]/git-source",
   "/api/v1/skills/[id]/review",
