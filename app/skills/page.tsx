@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import VisibilityIcon from "@/components/VisibilityIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import SkillInsightsDialog from "./components/SkillInsightsDialog";
 import SkillImportDialog from "./components/SkillImportDialog";
 import SkillOrgFilter, {
   defaultOrgFilter,
@@ -31,7 +32,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, Plus, Search, Sparkles, Terminal, Upload } from "lucide-react";
+import { Loader2, Plus, Search, Sparkles, Star, Terminal, Upload } from "lucide-react";
 import { useDebounce } from "use-debounce";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useSkills, type SkillReference } from "@/hooks/useSkills";
@@ -81,17 +82,24 @@ export default function SkillsPage() {
     setOrgFilterReady(true);
   }, [user, orgFilterReady, isSuperAdmin, isTenantAdmin, isDeptAdmin]);
 
-  const { skills, loading, deleteSkill } = useSkills(debouncedSearch || undefined, {
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [selection, setSelection] = useState<{ id: number; scope: string } | null>(null);
+  const scope = `${user?.id}:${workspace.tenant?.id}`;
+  const { skills, loading, deleteSkill, refresh } = useSkills(debouncedSearch || undefined, {
     tenantId: workspace.enabled ? null : orgFilter?.tenantId ?? null,
     deptId: orgFilter?.deptId ?? null,
   });
+  const selected = selection?.scope === scope ? skills.find(skill => skill.id === selection.id) : null;
   const creators = useMemo(() => canFilterCreators ? getSkillCreators(skills) : [], [skills, canFilterCreators]);
   useEffect(() => {
     if (!canFilterCreators) setCreatorId(null);
   }, [canFilterCreators]);
   const creatorFiltered = useMemo(
-    () => filterSkillsByCreator(skills, canFilterCreators ? creatorId : null),
-    [skills, creatorId, canFilterCreators]
+    () => {
+      const rows = filterSkillsByCreator(skills, canFilterCreators ? creatorId : null);
+      return favoritesOnly ? rows.filter(skill => skill.is_favorite) : rows;
+    },
+    [skills, creatorId, canFilterCreators, favoritesOnly]
   );
   // 分类来自系统设置；"全部" 是界面自带的。
   const { categories, fallback, labelOf } = useSkillCategories();
@@ -207,6 +215,14 @@ export default function SkillsPage() {
             />
           )}
           {/* 导入放在新建左边：从别处搬一个现成 skill 进来，比从空白开始更常见 */}
+          <Button
+            variant={favoritesOnly ? "secondary" : "outline"}
+            aria-pressed={favoritesOnly}
+            onClick={() => setFavoritesOnly(!favoritesOnly)}
+          >
+            <Star className={favoritesOnly ? "mr-2 h-4 w-4 fill-current" : "mr-2 h-4 w-4"} />
+            {t("favoritesOnly")}
+          </Button>
           <Button variant="outline" onClick={() => setImportOpen(true)}>
             <Upload className="h-4 w-4 mr-2" />
             {t("importSkill")}
@@ -263,6 +279,13 @@ export default function SkillsPage() {
                     {t("categoryAll")}
                   </Button>
                 </div>
+              ) : favoritesOnly && filteredSkills.length === 0 ? (
+                <div className="py-12 text-center">
+                  <h3 className="mb-2 text-lg font-medium">{t("emptyFavorites")}</h3>
+                  <Button onClick={() => setFavoritesOnly(false)} variant="outline">
+                    {t("showAllSkills")}
+                  </Button>
+                </div>
               ) : filteredSkills.length === 0 ? (
                 <div className="py-12 text-center">
                   <h3 className="mb-2 text-lg font-medium">{t("noSkillsForCreator")}</h3>
@@ -308,7 +331,7 @@ export default function SkillsPage() {
                         <TableRow
                           key={skill.id}
                           className="cursor-pointer"
-                          onClick={() => router.push(`/skills/${skill.id}`)}
+                          onClick={() => setSelection({ id: skill.id, scope })}
                         >
                           <TableCell className="font-medium">
                             <div className="flex items-center gap-2">
@@ -316,7 +339,16 @@ export default function SkillsPage() {
                                 <VisibilityIcon visibility={sharedAcrossTenants ? "public" : skill.visibility} />
                               </span>
                               {/* 不换行：加了徽标后这一格更窄，中文显示名会被压成一列一个字 */}
-                              <span className="whitespace-nowrap">{skill.display_name}</span>
+                              <button
+                                type="button"
+                                aria-haspopup="dialog"
+                                className="whitespace-nowrap rounded hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                {skill.display_name || skill.name}
+                              </button>
+                              {skill.is_favorite && (
+                                <Star className="h-4 w-4 shrink-0 fill-current text-primary" aria-label={t("favorited")} />
+                              )}
                               {/* 会在沙箱里跑代码的 skill：图标而非徽标，这一列还要放
                             「平台维护」徽标，两个方块并排会把显示名挤掉 */}
                               {skill.is_executable && (
@@ -443,6 +475,14 @@ export default function SkillsPage() {
         </DialogContent>
       </Dialog>
 
+      {selected && (
+        <SkillInsightsDialog
+          key={`${scope}:${selected.id}`}
+          skill={selected}
+          onClose={() => setSelection(null)}
+          onFavoriteChange={() => void refresh()}
+        />
+      )}
       <SkillImportDialog open={importOpen} onOpenChange={setImportOpen} />
     </div>
   );

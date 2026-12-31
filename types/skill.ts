@@ -11,7 +11,17 @@ export interface SkillRequires {
   tools?: string[];
 }
 
+export interface SkillInsights {
+  total_calls: number;
+  trend: { date: string; count: number }[];
+  apps: { id: number; name: string }[];
+  hidden_app_count: number;
+  is_favorite: boolean;
+}
+
 export interface Skill {
+  is_favorite?: boolean;
+  total_calls?: number;
   /** Server-authoritative creator/system-super capability; missing is denied. */
   can_view_content?: boolean;
   platform_provided?: boolean;

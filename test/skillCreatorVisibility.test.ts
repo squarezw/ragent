@@ -9,7 +9,7 @@ function harness(initialRole: string, currentUserId = 3) {
   const jsx = (type: any, props: any) => ({ type, props: props || {} });
   const api: any = {};
   const components = new Proxy({}, { get: (_, key) => String(key) });
-  const skills = [{ id: 1, user_id: 11, author: 'Creator Alice', display_name: 'Skill A', name: 'a', visibility: 'tenant' }, { id: 2, user_id: 12, author: 'Creator Bob', display_name: 'Skill B', name: 'b', visibility: 'tenant' }];
+  const skills = [{ id: 1, user_id: 11, author: 'Creator Alice', display_name: 'Skill A', name: 'a', visibility: 'tenant' }, { id: 2, is_favorite: true, user_id: 12, author: 'Creator Bob', display_name: 'Skill B', name: 'b', visibility: 'tenant' }];
   vm.runInNewContext(ts.transpileModule(readFileSync('app/skills/page.tsx', 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
     exports: api, require(name: string) {
       if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
@@ -26,6 +26,7 @@ function harness(initialRole: string, currentUserId = 3) {
       if (name === '@/lib/skillPermissions') return { canEditSkill: () => false, canDeleteSkill: () => false };
       if (name === '@/lib/reviewStatus') return { resolveReviewStatus: () => 'published', reviewStatusBadge: () => ({ labelKey: 'published' }) };
       if (name === '@/lib/skillOwnerLabel') return { getSkillOwnerLabel: () => ({ label: 'Organization' }) };
+      if (name.endsWith('SkillInsightsDialog')) return { default: 'SkillInsightsDialog' };
       if (name.endsWith('SkillOrgFilter')) return { default: 'SkillOrgFilter', defaultOrgFilter: () => null };
       return components;
     },
@@ -64,4 +65,23 @@ test('skills are grouped by current creator before other visible skills', () => 
   assert.match(JSON.stringify(groups[1]), /Skill A/);
   assert.doesNotMatch(JSON.stringify(groups[1]), /Skill B/);
   assert.equal(harness('ordinary').render().filter(n => n.type === 'TableBody').length, 1);
+});
+
+test('row opens the selected skill, closes, and filters personal favorites without reordering', () => {
+  const h = harness('ordinary');
+  const tree = h.render();
+  const rows = tree.filter(n => n.type === 'TableRow' && n.props.onClick);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(tree.filter(n => n.props['aria-haspopup'] === 'dialog').map(n => n.props.children), ['Skill A', 'Skill B']);
+  rows[0].props.onClick();
+  const dialog = h.render().find(n => n.type === 'SkillInsightsDialog');
+  assert.equal(dialog.props.skill.id, 1);
+  dialog.props.onClose();
+  assert.ok(!h.render().some(n => n.type === 'SkillInsightsDialog'));
+  tree.find(n => n.type === 'Button' && n.props['aria-pressed'] === false).props.onClick();
+  const favorites = h.render().filter(n => n.type === 'TableRow' && n.props.onClick);
+  assert.equal(favorites.length, 1);
+  assert.match(JSON.stringify(favorites), /Skill B/);
+  favorites[0].props.onClick();
+  assert.equal(h.render().find(n => n.type === 'SkillInsightsDialog').props.skill.id, 2);
 });

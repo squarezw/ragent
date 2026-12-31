@@ -4,11 +4,11 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
-import * as policy from "../lib/workspaceRoutePolicy.ts";
-import * as logout from "../lib/localLogout.ts";
-import * as locale from "../i18n/config.ts";
 
 const require = createRequire(import.meta.url);
+const policy = require("../lib/workspaceRoutePolicy.ts");
+const logout = require("../lib/localLogout.ts");
+const locale = require("../i18n/config.ts");
 const next = require("next/server");
 const module = { exports: {} as { middleware?: (request: unknown) => Response } };
 vm.runInNewContext(
@@ -32,20 +32,29 @@ vm.runInNewContext(
 assert.ok(module.exports.middleware);
 const middleware = module.exports.middleware;
 
-for (const method of ["GET", "DELETE"]) {
-  test(`${method} login state requires a workspace`, async () => {
-    const response = middleware(new next.NextRequest("https://example.test/api/v1/skills/199/login-state", {method}));
+for (const [method, route] of [
+  ["GET", "login-state"],
+  ["DELETE", "login-state"],
+  ["GET", "insights"],
+  ["PUT", "favorite"],
+]) {
+  const url = `https://example.test/api/v1/skills/192/${route}`;
+  const headers = { "x-workspace-tenant-id": "2" };
+
+  test(`${method} ${route} requires a workspace`, async () => {
+    const response = middleware(new next.NextRequest(url, { method }));
     assert.equal(response.status, 409);
-    assert.deepEqual(await response.json(), {detail: {code: "WORKSPACE_TENANT_REQUIRED"}});
+    assert.deepEqual(await response.json(), { detail: { code: "WORKSPACE_TENANT_REQUIRED" } });
   });
-  test(`${method} scoped login state reaches the authenticated API proxy`, () => {
-    const response = middleware(new next.NextRequest("https://example.test/api/v1/skills/199/login-state", {method, headers: {"x-workspace-tenant-id": "2"}}));
+  test(`${method} scoped ${route} reaches the authenticated API proxy`, () => {
+    const response = middleware(new next.NextRequest(url, { method, headers }));
     assert.equal(response.headers.get("x-middleware-next"), "1");
     assert.equal(response.headers.get("x-middleware-request-x-workspace-tenant-id"), "2");
     assert.equal(response.headers.get("Cache-Control"), "private, no-store");
   });
-  test(`${method} unknown login-state children remain blocked`, () => {
-    const response = middleware(new next.NextRequest("https://example.test/api/v1/skills/199/login-state/unknown", {method, headers: {"x-workspace-tenant-id": "2"}}));
+  test(`${method} unknown ${route} children remain blocked`, async () => {
+    const response = middleware(new next.NextRequest(`${url}/unknown`, { method, headers }));
     assert.equal(response.status, 501);
+    assert.deepEqual(await response.json(), { detail: { code: "WORKSPACE_ROUTE_NOT_READY" } });
   });
 }
